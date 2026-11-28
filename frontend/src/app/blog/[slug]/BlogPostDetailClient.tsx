@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Bookmark, Calendar, Tag, Share2, Check } from "lucide-react";
+import { ArrowRight, Bookmark, BookOpen, Calendar, Tag, Share2, Check } from "lucide-react";
 import { PostDetail, EmojiOut, ImageBlockOut, PostBlockOut, Page, PostListItem } from "@/types/api";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -246,6 +246,18 @@ export default function BlogPostDetailClient({
 
       {/* Comments Section */}
       <BlogComments slug={post.slug} initialCommentsCount={post.comments_count || 0} />
+
+      {/* Finished reading: back to the blog for the next post */}
+      <div className="flex justify-center border-t border-[var(--border-color)] pt-8">
+        <Link
+          href="/blog"
+          className="group inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-sm transition-colors"
+        >
+          <BookOpen className="w-4 h-4" />
+          Read more
+          <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+        </Link>
+      </div>
     </article>
   );
 }

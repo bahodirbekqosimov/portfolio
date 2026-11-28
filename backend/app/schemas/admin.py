@@ -145,3 +145,18 @@ class CommentAdminOut(BaseModel):
     deleted_reason: str | None
     complaints_count: int
     created_at: datetime
+
+
+# ---------- Tarjima (blog yozishda) ----------
+LanguageCode = Annotated[str, Field(pattern=r"^(auto|[a-z]{2,3}(-[A-Za-z]{2,4})?)$")]
+
+
+class TranslateIn(BaseModel):
+    text: Annotated[str, Field(min_length=1, max_length=5000)]
+    source: LanguageCode = "auto"
+    target: LanguageCode = "en"
+
+
+class TranslateOut(BaseModel):
+    text: str
+    detected: str | None = None

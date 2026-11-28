@@ -1,5 +1,7 @@
 from typing import Annotated
 
+import httpx
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
 from slugify import slugify
@@ -28,11 +30,12 @@ from app.models import (
     Tag,
     User,
     WorkExperience,
+    post_tags,
 )
 from app.models.base import utcnow
 from app.schemas import admin as schemas
 from app.schemas import portfolio as portfolio_schemas
-from app.schemas.blog import TagOut
+from app.schemas.blog import TagOut, TagWithCount
 from app.schemas.common import Page, page_of
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -54,6 +57,38 @@ async def upload_image(file: UploadFile):
     """Cover, emoji, project, contact rasmlari uchun. Qaytgan `path`ni tegishli `image` maydoniga yozing."""
     path = await save_image(file, "uploads")
     return schemas.UploadOut(path=path, url=media_url(path))
+
+
+# ---------- Tarjima: Google Translate (blog yozayotganda saytdan chiqmasdan) ----------
+GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single"
+
+
+async def google_translate(text: str, source: str, target: str) -> tuple[str, str | None]:
+    """(tarjima, aniqlangan til). Xizmat javob bermasa httpx.HTTPError / ValueError chiqaradi."""
+    async with httpx.AsyncClient(timeout=15) as client:
+        response = await client.post(
+            GOOGLE_TRANSLATE_URL,
+            params={"client": "gtx", "sl": source, "tl": target, "dt": "t"},
+            data={"q": text},
+        )
+    response.raise_for_status()
+    body = response.json()
+    try:
+        translated = "".join(part[0] for part in body[0] if part and part[0])
+    except (TypeError, IndexError) as error:
+        raise ValueError("unexpected translate response") from error
+    detected = body[2] if len(body) > 2 and isinstance(body[2], str) else None
+    return translated, detected
+
+
+@router.post("/translate/", response_model=schemas.TranslateOut)
+async def translate(data: schemas.TranslateIn):
+    """Blog yozishda tarjima. Brauzer Google'ga to'g'ridan-to'g'ri ulana olmasa shu ishlatiladi."""
+    try:
+        text, detected = await google_translate(data.text, data.source, data.target)
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Translation service is not available right now. Try again.")
+    return schemas.TranslateOut(text=text, detected=detected)
 
 
 # ---------- Blog postlar ----------
@@ -243,6 +278,19 @@ async def admin_delete_media(media_id: int, session: SessionDep):
 
 
 # ---------- Taglar ----------
+@router.get("/tags/", response_model=list[TagWithCount])
+async def admin_list_tags(session: SessionDep):
+    """Hamma taglar: draft postlardagi va hali ishlatilmaganlari ham (ommaviy /tags/ faqat chop etilganlarni beradi).
+    `posts_count` — taglangan postlar soni (draft ham kiradi)."""
+    rows = await session.execute(
+        select(Tag.id, Tag.name, func.count(post_tags.c.post_id))
+        .outerjoin(post_tags, post_tags.c.tag_id == Tag.id)
+        .group_by(Tag.id, Tag.name)
+        .order_by(Tag.name)
+    )
+    return [TagWithCount(id=id_, name=name, posts_count=total) for id_, name, total in rows]
+
+
 @router.post("/tags/", response_model=TagOut, status_code=status.HTTP_201_CREATED)
 async def admin_create_tag(payload: schemas.TagCreate, session: SessionDep):
     tag = Tag(name=payload.name)

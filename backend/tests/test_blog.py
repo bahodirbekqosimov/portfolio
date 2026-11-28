@@ -370,3 +370,49 @@ async def test_media_upload_size_limit(client, admin_headers, make_post, monkeyp
     )
     assert response.status_code == 413
 
+
+
+async def test_admin_translate(client, admin_headers, make_user, monkeypatch):
+    from app.api.v1 import admin as admin_api
+
+    calls = []
+
+    async def fake(text, source, target):
+        calls.append((text, source, target))
+        return "Hi, I'm writing a blog", "uz"
+
+    monkeypatch.setattr(admin_api, "google_translate", fake)
+    body = {"text": "Salom, men blog yozyapman", "target": "en"}
+    response = await client.post(f"{API}/admin/translate/", json=body, headers=admin_headers)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"text": "Hi, I'm writing a blog", "detected": "uz"}
+    assert calls == [("Salom, men blog yozyapman", "auto", "en")]
+
+    # only admins; bad language codes are refused
+    user = await make_user("reader@example.com")
+    assert (await client.post(f"{API}/admin/translate/", json=body, headers=user)).status_code == 403
+    bad = {"text": "x", "target": "en&x=1"}
+    assert (await client.post(f"{API}/admin/translate/", json=bad, headers=admin_headers)).status_code == 422
+
+    async def broken(text, source, target):
+        raise ValueError("down")
+
+    monkeypatch.setattr(admin_api, "google_translate", broken)
+    assert (await client.post(f"{API}/admin/translate/", json=body, headers=admin_headers)).status_code == 502
+
+
+async def test_admin_tags_lists_every_tag(client, admin_headers, make_user, make_post):
+    await make_post("Chop etilgan", tags=["python"])
+    await make_post("Qoralama", status="draft", tags=["#Draft-Only", "python"])
+    response = await client.post(f"{API}/admin/tags/", json={"name": "unused"}, headers=admin_headers)
+    assert response.status_code == 201, response.text
+
+    tags = (await client.get(f"{API}/admin/tags/", headers=admin_headers)).json()
+    assert [(t["name"], t["posts_count"]) for t in tags] == [("draft-only", 1), ("python", 2), ("unused", 0)]
+
+    # the public list still shows only tags of published posts
+    public = (await client.get(f"{API}/tags/")).json()
+    assert [(t["name"], t["posts_count"]) for t in public] == [("python", 1)]
+
+    user = await make_user("reader@example.com")
+    assert (await client.get(f"{API}/admin/tags/", headers=user)).status_code == 403

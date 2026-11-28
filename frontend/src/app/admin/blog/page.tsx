@@ -8,8 +8,6 @@ import {
   Trash2,
   Edit2,
   Eye,
-  CheckCircle,
-  XCircle,
   ArrowUp,
   ArrowDown,
   Image as ImageIcon,
@@ -22,13 +20,14 @@ import {
   AlertCircle,
   ChevronRight,
   ExternalLink,
+  Languages,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
   Page,
   PostAdminListItem,
   PostAdminOut,
-  TagOut,
+  TagWithCount,
   PostBlockIn,
   PostBlockOut,
   MediaOut,
@@ -37,6 +36,11 @@ import {
 import { confirmDialog, notify } from "@/lib/dialog";
 import { BlogMediaBlock, formatBytes } from "@/components/BlogMediaBlock";
 import { EmojiInput, EmojiPickerButton, EmojiText, type EmojiInputHandle } from "@/components/EmojiText";
+import { TranslatePanel } from "@/components/TranslatePanel";
+import { Switch } from "@/components/Switch";
+import { TagPicker } from "@/components/TagPicker";
+
+const TRANSLATE_KEY = "admin-blog-translate-open";
 
 /** A paragraph block: the text, plus a smiley button that puts a site emoji (:code:) at the cursor. */
 function TextBlockField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
@@ -61,9 +65,24 @@ function TextBlockField({ value, onChange }: { value: string; onChange: (text: s
   );
 }
 
+/** On = published (everyone sees the post), off = draft (hidden from readers). The whole row toggles it. */
+function PublishSwitch({ published, onChange }: { published: boolean; onChange: (published: boolean) => void }) {
+  return (
+    <label className="flex items-center justify-between gap-3 min-h-[42px] px-3 py-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] cursor-pointer">
+      <span className="min-w-0 truncate text-sm">
+        <span className={`font-semibold ${published ? "text-green-500" : "text-[var(--text-main)]"}`}>
+          {published ? "Published" : "Draft"}
+        </span>
+        <span className="text-xs text-[var(--text-muted)]"> · {published ? "visible on the site" : "hidden from readers"}</span>
+      </span>
+      <Switch checked={published} onChange={onChange} label="Published" />
+    </label>
+  );
+}
+
 export default function AdminBlogPage() {
   const [posts, setPosts] = useState<PostAdminListItem[]>([]);
-  const [tags, setTags] = useState<TagOut[]>([]);
+  const [tags, setTags] = useState<TagWithCount[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -71,9 +90,10 @@ export default function AdminBlogPage() {
   // Modal States
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [newTags, setNewTags] = useState("");
+  const [newTags, setNewTags] = useState<string[]>([]);
   const [newStatus, setNewStatus] = useState<"draft" | "published">("draft");
   const [createSubmitting, setCreateSubmitting] = useState(false);
+  const [statusBusy, setStatusBusy] = useState<Set<number>>(new Set());
 
   // Post Editor Modal State
   const [editingPost, setEditingPost] = useState<PostAdminOut | null>(null);
@@ -81,7 +101,6 @@ export default function AdminBlogPage() {
   const [editSlug, setEditSlug] = useState("");
   const [editStatus, setEditStatus] = useState<"draft" | "published">("draft");
   const [editTags, setEditTags] = useState<string[]>([]);
-  const [editNewTagInput, setEditNewTagInput] = useState("");
   const [editBlocks, setEditBlocks] = useState<
     Array<
       | { id: string; type: "text"; text: string }
@@ -90,6 +109,22 @@ export default function AdminBlogPage() {
   >([]);
   const [savingPost, setSavingPost] = useState(false);
   const [editorTab, setEditorTab] = useState<"editor" | "preview">("editor");
+  // Google Translate panel in the editor; stays open next time if it was left open.
+  const [showTranslate, setShowTranslate] = useState(() => {
+    try {
+      return localStorage.getItem(TRANSLATE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleTranslate = (open: boolean) => {
+    setShowTranslate(open);
+    try {
+      localStorage.setItem(TRANSLATE_KEY, open ? "1" : "0");
+    } catch {
+      /* private window: just not remembered */
+    }
+  };
 
   // Media Upload inside Editor
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -118,7 +153,7 @@ export default function AdminBlogPage() {
 
   const fetchTags = async () => {
     try {
-      const data = await api.get<TagOut[]>("/api/v1/tags/");
+      const data = await api.get<TagWithCount[]>("/api/v1/admin/tags/");
       setTags(data);
     } catch (err) {
       console.error("Failed to load tags:", err);
@@ -131,16 +166,23 @@ export default function AdminBlogPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Quick toggle status (publish / unpublish)
-  const handleToggleStatus = async (post: PostAdminListItem) => {
-    const nextStatus = post.status === "published" ? "draft" : "published";
+  // Publish switch in the list: flips at once, goes back if the server refuses.
+  const handleToggleStatus = async (post: PostAdminListItem, publish: boolean) => {
+    const setStatus = (status: PostAdminListItem["status"]) =>
+      setPosts((list) => list.map((p) => (p.id === post.id ? { ...p, status } : p)));
+    setStatus(publish ? "published" : "draft");
+    setStatusBusy((busy) => new Set(busy).add(post.id));
     try {
-      await api.patch(`/api/v1/admin/blog_posts/${post.id}/`, {
-        status: nextStatus,
-      });
-      await fetchPosts(page);
+      await api.patch(`/api/v1/admin/blog_posts/${post.id}/`, { status: publish ? "published" : "draft" });
     } catch (err: any) {
+      setStatus(post.status);
       notify(err.message || "Failed to update status");
+    } finally {
+      setStatusBusy((busy) => {
+        const next = new Set(busy);
+        next.delete(post.id);
+        return next;
+      });
     }
   };
 
@@ -162,23 +204,18 @@ export default function AdminBlogPage() {
 
     setCreateSubmitting(true);
     try {
-      const tagList = newTags
-        .split(",")
-        .map((t) => t.trim().toLowerCase())
-        .filter(Boolean);
-
       const created = await api.post<PostAdminOut>("/api/v1/admin/blog_posts/", {
         title: newTitle.trim(),
-        tags: tagList,
+        tags: newTags,
         status: newStatus,
         content: [],
       });
 
       setShowCreateModal(false);
       setNewTitle("");
-      setNewTags("");
+      setNewTags([]);
       setNewStatus("draft");
-      await fetchPosts(1);
+      await Promise.all([fetchPosts(1), fetchTags()]);
 
       // Open editor immediately for the created post
       openEditor(created.id);
@@ -330,7 +367,7 @@ export default function AdminBlogPage() {
 
       notify("Post saved successfully.", "success");
       setEditingPost(null);
-      await fetchPosts(page);
+      await Promise.all([fetchPosts(page), fetchTags()]);
     } catch (err: any) {
       notify(err.message || "Failed to save post");
     } finally {
@@ -432,22 +469,22 @@ export default function AdminBlogPage() {
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <button
-                        onClick={() => handleToggleStatus(post)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
-                          post.status === "published"
-                            ? "bg-green-500/15 border-green-500/30 text-green-500 hover:bg-green-500/25"
-                            : "bg-amber-500/15 border-amber-500/30 text-amber-500 hover:bg-amber-500/25"
-                        }`}
-                        title="Click to toggle status"
-                      >
-                        {post.status === "published" ? (
-                          <CheckCircle className="w-3 h-3" />
-                        ) : (
-                          <XCircle className="w-3 h-3" />
-                        )}
-                        {post.status}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          size="sm"
+                          checked={post.status === "published"}
+                          onChange={(publish) => handleToggleStatus(post, publish)}
+                          disabled={statusBusy.has(post.id)}
+                          label={`Published: ${post.title}`}
+                        />
+                        <span
+                          className={`text-[10px] font-semibold uppercase tracking-wider ${
+                            post.status === "published" ? "text-green-500" : "text-[var(--text-muted)]"
+                          }`}
+                        >
+                          {post.status === "published" ? "Published" : "Draft"}
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-[var(--text-muted)]">
                       {new Date(post.created_at).toLocaleDateString("en-US", {
@@ -523,29 +560,19 @@ export default function AdminBlogPage() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                  Tags (comma-separated)
+                  Tags ({newTags.length})
                 </label>
-                <input
-                  type="text"
-                  value={newTags}
-                  onChange={(e) => setNewTags(e.target.value)}
-                  placeholder="python, fastapi, backend"
-                  className="w-full p-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] text-sm text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-orange-500"
-                />
+                <TagPicker value={newTags} onChange={setNewTags} options={tags} />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+                <span className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
                   Status
-                </label>
-                <select
-                  value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value as any)}
-                  className="w-full p-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] text-sm text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-orange-500"
-                >
-                  <option value="draft">Draft (Private, not indexable)</option>
-                  <option value="published">Published (Public)</option>
-                </select>
+                </span>
+                <PublishSwitch
+                  published={newStatus === "published"}
+                  onChange={(on) => setNewStatus(on ? "published" : "draft")}
+                />
               </div>
 
               <div className="flex justify-end gap-3 pt-3">
@@ -610,7 +637,12 @@ export default function AdminBlogPage() {
                   key={t.id}
                   className="flex items-center justify-between p-2 rounded-lg bg-[var(--bg-subtle)] text-xs"
                 >
-                  <span className="font-medium text-[var(--text-main)]">#{t.name}</span>
+                  <span className="font-medium text-[var(--text-main)]">
+                    #{t.name}
+                    <span className="ml-2 text-[10px] font-normal text-[var(--text-muted)]">
+                      {t.posts_count} {t.posts_count === 1 ? "post" : "posts"}
+                    </span>
+                  </span>
                   <button
                     onClick={() => handleDeleteTag(t.id, t.name)}
                     className="p-1 text-[var(--text-muted)] hover:text-red-500"
@@ -630,18 +662,32 @@ export default function AdminBlogPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in">
           <div className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl overflow-hidden">
             {/* Modal Header */}
-            <div className="p-4 sm:p-6 border-b border-[var(--border-color)] flex items-center justify-between gap-4 bg-[var(--bg-subtle)]">
-              <div>
-                <h2 className="text-xl font-bold text-[var(--text-main)]">
+            <div className="p-4 sm:p-6 border-b border-[var(--border-color)] flex items-center justify-between gap-3 sm:gap-4 bg-[var(--bg-subtle)]">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-xl font-bold text-[var(--text-main)] line-clamp-2 break-words">
                   Edit Post: {editingPost.title}
                 </h2>
-                <div className="text-xs text-[var(--text-muted)] font-mono">
+                <div className="text-xs text-[var(--text-muted)] font-mono truncate">
                   Slug: /{editSlug || editingPost.slug}/
                 </div>
               </div>
 
-              {/* Tabs & Close */}
-              <div className="flex items-center gap-2">
+              {/* Translate, Tabs & Close */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => toggleTranslate(!showTranslate)}
+                  aria-pressed={showTranslate}
+                  title="Google Translate"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                    showTranslate
+                      ? "border-orange-500/60 bg-orange-500/10 text-orange-500"
+                      : "border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-orange-500"
+                  }`}
+                >
+                  <Languages className="w-4 h-4" />
+                  <span className="hidden sm:inline">Translate</span>
+                </button>
                 <div className="p-1 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] flex">
                   <button
                     onClick={() => setEditorTab("editor")}
@@ -689,17 +735,13 @@ export default function AdminBlogPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+                      <span className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
                         Status
-                      </label>
-                      <select
-                        value={editStatus}
-                        onChange={(e) => setEditStatus(e.target.value as any)}
-                        className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] text-sm text-[var(--text-main)] focus:outline-none focus:ring-1 focus:ring-orange-500"
-                      >
-                        <option value="draft">Draft (Unpublished)</option>
-                        <option value="published">Published (Public)</option>
-                      </select>
+                      </span>
+                      <PublishSwitch
+                        published={editStatus === "published"}
+                        onChange={(on) => setEditStatus(on ? "published" : "draft")}
+                      />
                     </div>
                   </div>
 
@@ -722,39 +764,7 @@ export default function AdminBlogPage() {
                       <label className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
                         Tags ({editTags.length})
                       </label>
-                      <div className="flex flex-wrap gap-1.5 p-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] min-h-[42px] items-center">
-                        {editTags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-500/15 text-orange-500 text-xs font-medium"
-                          >
-                            #{tag}
-                            <button
-                              onClick={() => setEditTags(editTags.filter((t) => t !== tag))}
-                              className="hover:text-red-500"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
-                        <input
-                          type="text"
-                          value={editNewTagInput}
-                          onChange={(e) => setEditNewTagInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && editNewTagInput.trim()) {
-                              e.preventDefault();
-                              const formatted = editNewTagInput.trim().toLowerCase();
-                              if (!editTags.includes(formatted)) {
-                                setEditTags([...editTags, formatted]);
-                              }
-                              setEditNewTagInput("");
-                            }
-                          }}
-                          placeholder="+ tag and press enter"
-                          className="flex-1 min-w-[120px] bg-transparent text-xs text-[var(--text-main)] focus:outline-none"
-                        />
-                      </div>
+                      <TagPicker value={editTags} onChange={setEditTags} options={tags} />
                     </div>
                   </div>
 
@@ -930,6 +940,17 @@ export default function AdminBlogPage() {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Google Translate: docked here so it stays in view while the blocks above scroll */}
+            <div hidden={!showTranslate}>
+              <TranslatePanel
+                open={showTranslate}
+                onClose={() => toggleTranslate(false)}
+                onAdd={(text) =>
+                  setEditBlocks((blocks) => [...blocks, { id: `b-new-${Date.now()}`, type: "text", text }])
+                }
+              />
             </div>
 
             {/* Modal Footer */}
