@@ -4,9 +4,10 @@
    of that emoji from Reactions & Emojis. The id never changes, so renaming an emoji does not break old text.
    The "e" keeps times like 10:30:45 from turning into emojis. */
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Search, Smile } from "lucide-react";
+import { Smile } from "lucide-react";
 import type { EmojiOut } from "@/types/api";
 import { api } from "@/lib/api";
+import { EmojiGrid } from "@/components/EmojiGrid";
 
 /** The text code of an emoji: id 12 → "e12" (written as :e12:). */
 export const emojiCode = (emoji: Pick<EmojiOut, "id">) => `e${emoji.id}`;
@@ -378,7 +379,7 @@ export function EmojiInput({
   );
 }
 
-/** Smiley button with a searchable emoji grid; the picked emoji goes into the EmojiInput at its cursor. */
+/** Smiley button with the emoji picker (sections + search); the picked emoji goes into the EmojiInput at its cursor. */
 export function EmojiPickerButton({
   target,
   emojis,
@@ -392,12 +393,6 @@ export function EmojiPickerButton({
 }) {
   const list = useSiteEmojis(emojis);
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return q ? list.filter((e) => e.name.toLowerCase().includes(q)) : list;
-  }, [list, search]);
 
   /* A tap anywhere outside closes the grid and still reaches what was tapped (e.g. "Post Comment"). */
   const box = useRef<HTMLDivElement>(null);
@@ -414,10 +409,7 @@ export function EmojiPickerButton({
     <div ref={box} className={`relative inline-block ${className}`}>
       <button
         type="button"
-        onClick={() => {
-          setOpen((o) => !o);
-          setSearch("");
-        }}
+        onClick={() => setOpen((o) => !o)}
         className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-[var(--text-muted)] hover:text-orange-500 hover:bg-orange-500/10 transition-colors"
         title="Insert emoji"
         aria-label="Insert emoji"
@@ -430,41 +422,7 @@ export function EmojiPickerButton({
           className={`absolute ${align === "right" ? "right-0" : "left-0"} bottom-full mb-2 w-[min(20rem,calc(100vw-2rem))] p-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl z-40`}
           onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
         >
-          <div className="relative mb-2">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="search"
-              autoFocus
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search emoji…"
-              aria-label="Search emoji"
-              className="w-full pl-8 pr-2 py-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] text-xs text-[var(--text-main)] focus:outline-none focus:ring-1 focus:ring-orange-500"
-            />
-          </div>
-          {list.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[var(--text-muted)]">Loading…</div>
-          ) : filtered.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[var(--text-muted)]">No emoji found</div>
-          ) : (
-            <div className="grid grid-cols-8 gap-0.5 max-h-52 overflow-y-auto overscroll-contain pr-0.5">
-              {filtered.map((emoji) => (
-                <button
-                  key={emoji.id}
-                  type="button"
-                  // keep the field's cursor: do not take the focus on press
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => target.current?.insert(emoji)}
-                  className="aspect-square rounded-lg flex items-center justify-center hover:bg-orange-500/10 transition-colors"
-                  title={emoji.name}
-                  aria-label={emoji.name}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={emoji.image} alt="" loading="lazy" className="w-6 h-6 object-contain" />
-                </button>
-              ))}
-            </div>
-          )}
+          <EmojiGrid emojis={list} onPick={(emoji) => target.current?.insert(emoji)} />
         </div>
       )}
     </div>

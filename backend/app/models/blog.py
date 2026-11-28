@@ -121,12 +121,25 @@ class PostBlock(IdMixin, Base):
     media: Mapped[Media | None] = relationship()
 
 
+class EmojiSection(IdMixin, CreatedAtMixin, Base):
+    """Emoji tanlash oynasidagi bo'lim (Smileys, Animals, Flags...). Tartibi `position` bo'yicha."""
+
+    __tablename__ = "emoji_sections"
+
+    name: Mapped[str] = mapped_column(String(50), unique=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Emoji(IdMixin, CreatedAtMixin, Base):
     __tablename__ = "emojis"
 
     name: Mapped[str] = mapped_column(String(50), unique=True)
     image: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Bo'lim o'chirilsa emoji qoladi, faqat bo'limsiz ("Unsorted") bo'lib qoladi.
+    section_id: Mapped[int | None] = mapped_column(
+        IdType, ForeignKey("emoji_sections.id", ondelete="SET NULL"), index=True, default=None
+    )
 
 
 class Reaction(IdMixin, CreatedAtMixin, Base):

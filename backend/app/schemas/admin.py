@@ -93,12 +93,14 @@ class EmojiCreate(BaseModel):
     name: Trimmed(50)
     image: RequiredMediaPathIn
     is_active: bool = True
+    section_id: int | None = None
 
 
 class EmojiUpdate(BaseModel):
     name: Trimmed(50) | None = None
     image: MediaPathIn = None
     is_active: bool | None = None
+    section_id: int | None = Field(None, description="Bo'lim id'si; null yuborilsa emoji bo'limsiz qoladi.")
 
 
 class EmojiBulkDeleteIn(BaseModel):
@@ -114,6 +116,37 @@ class EmojiAdminOut(ORMModel):
     name: str
     image: RequiredMediaUrl
     is_active: bool
+    section_id: int | None
+
+
+class EmojiBulkSectionIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000, description="Ko'chiriladigan emoji id'lari.")
+    section_id: int | None = Field(description="Qaysi bo'limga; null — bo'limsiz.")
+
+
+class EmojiBulkSectionOut(BaseModel):
+    updated: int
+
+
+class EmojiSectionAdminOut(BaseModel):
+    id: int
+    name: str
+    position: int
+    emojis_count: int
+
+
+class EmojiSectionIn(BaseModel):
+    name: Trimmed(50)
+
+
+class EmojiSectionReorderIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500, description="Hamma bo'lim id'lari, yangi tartibda.")
+
+
+class EmojiAutoSortOut(BaseModel):
+    sorted: int
+    unmatched: int
+    sections_created: int
 
 
 class UserAdminOut(ORMModel):

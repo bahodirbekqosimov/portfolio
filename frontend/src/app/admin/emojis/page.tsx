@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   CheckSquare,
   Edit2,
+  FolderInput,
+  Layers,
   Plus,
   Repeat,
   Save,
@@ -16,9 +18,12 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { EmojiAdminOut, UploadOut } from "@/types/api";
+import { EmojiAdminOut, EmojiSectionAdminOut, UploadOut } from "@/types/api";
+import { EmojiSectionsDialog } from "./EmojiSectionsDialog";
 
 type Confirmation = { ids: number[]; title: string } | null;
+/** Which emojis the grid shows: all, one section, or the ones without a section. */
+type SectionFilter = "all" | "unsorted" | number;
 
 const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -28,6 +33,12 @@ export default function AdminEmojisPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  // Sections
+  const [sections, setSections] = useState<EmojiSectionAdminOut[]>([]);
+  const [sectionFilter, setSectionFilter] = useState<SectionFilter>("all");
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   // Search and selection
   const [query, setQuery] = useState("");
@@ -41,6 +52,7 @@ export default function AdminEmojisPage() {
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [sectionId, setSectionId] = useState<number | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState("");
@@ -58,16 +70,46 @@ export default function AdminEmojisPage() {
     }
   };
 
+  const fetchSections = async () => {
+    try {
+      const data = await api.get<EmojiSectionAdminOut[]>("/api/v1/admin/emoji_sections/");
+      setSections(data);
+      // A deleted section can no longer be the filter
+      setSectionFilter((f) => (typeof f === "number" && !data.some((s) => s.id === f) ? "all" : f));
+    } catch (err) {
+      setError(errorText(err, "Failed to load sections."));
+    }
+  };
+
+  const reload = async () => {
+    await Promise.all([fetchEmojis(), fetchSections()]);
+  };
+
   useEffect(() => {
-    // Initial state is already "loading"; the loader only sets state after the request resolves.
+    // Initial state is already "loading"; the loaders only set state after the requests resolve.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchEmojis();
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Emojis per section, counted from the list itself so the numbers always match the grid.
+  const counts = useMemo(() => {
+    const map = new Map<number, number>();
+    emojis.forEach((e) => e.section_id != null && map.set(e.section_id, (map.get(e.section_id) ?? 0) + 1));
+    return map;
+  }, [emojis]);
+  const unsortedCount = emojis.filter((e) => e.section_id == null).length;
+  const sectionName = (id: number | null) => sections.find((s) => s.id === id)?.name ?? "Unsorted";
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? emojis.filter((e) => e.name.toLowerCase().includes(q)) : emojis;
-  }, [emojis, query]);
+    return emojis.filter(
+      (e) =>
+        (sectionFilter === "all" ||
+          (sectionFilter === "unsorted" ? e.section_id == null : e.section_id === sectionFilter)) &&
+        (!q || e.name.toLowerCase().includes(q))
+    );
+  }, [emojis, query, sectionFilter]);
 
   const visibleSelected = visible.filter((e) => selected.has(e.id)).length;
 
@@ -104,6 +146,25 @@ export default function AdminEmojisPage() {
     });
   };
 
+  const moveSelected = async (target: number | null) => {
+    if (selected.size === 0) return;
+    setMoving(true);
+    setError("");
+    try {
+      const res = await api.post<{ updated: number }>("/api/v1/admin/emojis/bulk_section/", {
+        ids: [...selected],
+        section_id: target,
+      });
+      setNotice(`Moved ${res.updated} emoji${res.updated === 1 ? "" : "s"} to ${sectionName(target)}.`);
+      setSelected(new Set());
+      await reload();
+    } catch (err) {
+      setError(errorText(err, "Failed to move emojis."));
+    } finally {
+      setMoving(false);
+    }
+  };
+
   const runDelete = async () => {
     if (!confirmation) return;
     setDeleting(true);
@@ -115,7 +176,7 @@ export default function AdminEmojisPage() {
       setNotice(`Deleted ${res.deleted} emoji${res.deleted === 1 ? "" : "s"}.`);
       setConfirmation(null);
       setModalOpen(false);
-      await fetchEmojis();
+      await reload();
     } catch (err) {
       setError(errorText(err, "Failed to delete emojis."));
       setConfirmation(null);
@@ -129,6 +190,8 @@ export default function AdminEmojisPage() {
     setName("");
     setImage("");
     setIsActive(true);
+    // a new emoji goes into the section being looked at
+    setSectionId(typeof sectionFilter === "number" ? sectionFilter : null);
     setModalError("");
     setModalOpen(true);
   };
@@ -138,6 +201,7 @@ export default function AdminEmojisPage() {
     setName(emoji.name);
     setImage(emoji.image);
     setIsActive(emoji.is_active);
+    setSectionId(emoji.section_id);
     setModalError("");
     setModalOpen(true);
   };
@@ -165,11 +229,16 @@ export default function AdminEmojisPage() {
     setSubmitting(true);
     setModalError("");
     try {
-      const payload = { name: name.trim().toLowerCase(), image: image.trim(), is_active: isActive };
+      const payload = {
+        name: name.trim().toLowerCase(),
+        image: image.trim(),
+        is_active: isActive,
+        section_id: sectionId,
+      };
       if (editingId) await api.patch(`/api/v1/admin/emojis/${editingId}/`, payload);
       else await api.post("/api/v1/admin/emojis/", payload);
       setModalOpen(false);
-      await fetchEmojis();
+      await reload();
     } catch (err) {
       setModalError(errorText(err, "Failed to save emoji."));
     } finally {
@@ -193,17 +262,27 @@ export default function AdminEmojisPage() {
             Reactions & Emojis
           </h1>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            {emojis.length} emojis · {emojis.filter((e) => e.is_active).length} active. Click
-            emojis to select them, then delete the selection in one go.
+            {emojis.length} emojis · {emojis.filter((e) => e.is_active).length} active ·{" "}
+            {sections.length} sections. Click emojis to select them, then move them to a section or
+            delete them.
           </p>
         </div>
-        <button
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-orange-600 hover:bg-orange-700 text-white transition-colors shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          Add Reaction Emoji
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setSectionsOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-card-hover)] text-[var(--text-main)] transition-colors"
+          >
+            <Layers className="w-3.5 h-3.5 text-orange-500" />
+            Sections ({sections.length})
+          </button>
+          <button
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-orange-600 hover:bg-orange-700 text-white transition-colors shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            Add Reaction Emoji
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -225,6 +304,32 @@ export default function AdminEmojisPage() {
 
       {/* Toolbar: sticky so bulk actions stay reachable while scrolling */}
       <div className="sticky top-16 z-20 -mx-1 px-1 py-3 bg-[var(--bg-main)] border-b border-[var(--border-color)] space-y-3">
+        {/* Section filter */}
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:thin]">
+          {(
+            [
+              { key: "all", label: "All", count: emojis.length },
+              ...sections.map((s) => ({ key: s.id, label: s.name, count: counts.get(s.id) ?? 0 })),
+              { key: "unsorted", label: "Unsorted", count: unsortedCount },
+            ] as { key: SectionFilter; label: string; count: number }[]
+          ).map((chip) => (
+            <button
+              key={chip.key}
+              onClick={() => setSectionFilter(chip.key)}
+              aria-pressed={sectionFilter === chip.key}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                sectionFilter === chip.key
+                  ? "bg-orange-600 border-orange-600 text-white"
+                  : "border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-main)] hover:border-orange-500/60"
+              }`}
+            >
+              {chip.label}
+              <span className={`tabular-nums ${sectionFilter === chip.key ? "text-white/80" : "text-[var(--text-muted)]"}`}>
+                {chip.count}
+              </span>
+            </button>
+          ))}
+        </div>
         <div className="relative">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
@@ -238,7 +343,7 @@ export default function AdminEmojisPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={selectVisible} disabled={visible.length === 0} className={toolbarButton}>
             <CheckSquare className="w-3.5 h-3.5" />
-            Select {query ? "results" : "all"} ({visible.length})
+            Select {query || sectionFilter !== "all" ? "shown" : "all"} ({visible.length})
           </button>
           <button onClick={invertVisible} disabled={visible.length === 0} className={toolbarButton}>
             <Repeat className="w-3.5 h-3.5" />
@@ -251,6 +356,29 @@ export default function AdminEmojisPage() {
           <span className="text-xs text-[var(--text-muted)] ml-auto">
             {selected.size} selected
           </span>
+          <label
+            className={`${toolbarButton} relative ${selected.size === 0 || moving ? "opacity-40 pointer-events-none" : ""}`}
+          >
+            <FolderInput className="w-3.5 h-3.5" />
+            {moving ? "Moving..." : "Move to section"}
+            <select
+              value=""
+              disabled={selected.size === 0 || moving}
+              onChange={(e) => moveSelected(e.target.value === "unsorted" ? null : Number(e.target.value))}
+              aria-label="Move selected emojis to section"
+              className="absolute inset-0 opacity-0 cursor-pointer"
+            >
+              <option value="" disabled>
+                Move to…
+              </option>
+              {sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+              <option value="unsorted">Unsorted</option>
+            </select>
+          </label>
           <button
             onClick={askDeleteSelected}
             disabled={selected.size === 0}
@@ -271,7 +399,7 @@ export default function AdminEmojisPage() {
         </div>
       ) : visible.length === 0 ? (
         <div className="p-12 text-center text-xs text-[var(--text-muted)]">
-          No emojis match &quot;{query}&quot;.
+          {query ? <>No emojis match &quot;{query}&quot; here.</> : "No emojis in this section yet."}
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
@@ -365,6 +493,17 @@ export default function AdminEmojisPage() {
         </div>
       )}
 
+      {sectionsOpen && (
+        <EmojiSectionsDialog
+          sections={sections}
+          counts={counts}
+          unsorted={unsortedCount}
+          onClose={() => setSectionsOpen(false)}
+          onChanged={reload}
+          onNotice={setNotice}
+        />
+      )}
+
       {/* Modal: Create/Edit Emoji */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
@@ -434,6 +573,28 @@ export default function AdminEmojisPage() {
                     />
                   </label>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="emoji-section"
+                  className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider"
+                >
+                  Section
+                </label>
+                <select
+                  id="emoji-section"
+                  value={sectionId ?? ""}
+                  onChange={(e) => setSectionId(e.target.value ? Number(e.target.value) : null)}
+                  className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] text-xs text-[var(--text-main)] focus:outline-none focus:ring-1 focus:ring-orange-500"
+                >
+                  <option value="">Unsorted</option>
+                  {sections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <label className="flex items-center gap-2 text-xs text-[var(--text-main)] cursor-pointer">

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, OptionalUser, SessionDep
+from app.core.emoji_sections import picker_order
 from app.core.rate_limit import rate_limit
 from app.models import (
     BlockType,
@@ -15,6 +16,7 @@ from app.models import (
     Bookmark,
     Comment,
     Emoji,
+    EmojiSection,
     PostBlock,
     PostStatus,
     Reaction,
@@ -29,6 +31,7 @@ from app.schemas.blog import (
     CommentOut,
     CommentReply,
     EmojiOut,
+    EmojiSectionOut,
     ImageBlockOut,
     PostDetail,
     PostListItem,
@@ -116,8 +119,14 @@ async def list_tags(session: SessionDep):
 
 @router.get("/emojis/", response_model=list[EmojiOut])
 async def list_emojis(session: SessionDep):
-    """Foydalanuvchi tanlashi mumkin bo'lgan reaksiyalar."""
-    return list(await session.scalars(select(Emoji).where(Emoji.is_active).order_by(Emoji.id)))
+    """Foydalanuvchi tanlashi mumkin bo'lgan reaksiyalar: Unicode klaviatura tartibida, o'zimiz yuklaganlar oxirida."""
+    return sorted(await session.scalars(select(Emoji).where(Emoji.is_active)), key=picker_order)
+
+
+@router.get("/emoji_sections/", response_model=list[EmojiSectionOut])
+async def list_emoji_sections(session: SessionDep):
+    """Emoji tanlash oynasidagi bo'limlar, tartibi bilan. Emojining `section_id`si shularga ishora qiladi."""
+    return list(await session.scalars(select(EmojiSection).order_by(EmojiSection.position, EmojiSection.id)))
 
 
 @router.get("/blog_posts/", response_model=Page[PostListItem])

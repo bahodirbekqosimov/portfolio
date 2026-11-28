@@ -309,6 +309,14 @@ export interface EmojiOut {
   id: number;
   name: string;
   image: string;
+  /** Section (emoji_sections) it belongs to; null = unsorted. */
+  section_id?: number | null;
+}
+
+export interface EmojiSectionOut {
+  id: number;
+  name: string;
+  position: number;
 }
 
 export interface EmojiAdminOut {
@@ -316,18 +324,31 @@ export interface EmojiAdminOut {
   name: string;
   image: string;
   is_active: boolean;
+  section_id: number | null;
+}
+
+export interface EmojiSectionAdminOut extends EmojiSectionOut {
+  emojis_count: number;
+}
+
+export interface EmojiAutoSortOut {
+  sorted: number;
+  unmatched: number;
+  sections_created: number;
 }
 
 export interface EmojiCreate {
   name: string;
   image: string;
   is_active?: boolean;
+  section_id?: number | null;
 }
 
 export interface EmojiUpdate {
   name?: string;
   image?: string;
   is_active?: boolean;
+  section_id?: number | null;
 }
 
 export interface ReactionSummary {

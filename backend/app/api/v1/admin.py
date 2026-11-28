@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import SessionDep, require_admin
 from app.api.v1.blog import _like, serialize_blocks
 from app.api.v1.comments import soft_delete
+from app.core.emoji_sections import auto_sort, picker_order
 from app.core.storage import delete_file, media_url, save_image, save_media
 from app.models import (
     BlockType,
@@ -22,6 +23,7 @@ from app.models import (
     Contact,
     Education,
     Emoji,
+    EmojiSection,
     Media,
     PostBlock,
     PostStatus,
@@ -308,11 +310,18 @@ async def admin_delete_tag(tag_id: int, session: SessionDep):
 # ---------- Reaksiyalar (emoji) ----------
 @router.get("/emojis/", response_model=list[schemas.EmojiAdminOut])
 async def admin_list_emojis(session: SessionDep):
-    return list(await session.scalars(select(Emoji).order_by(Emoji.id)))
+    """Saytdagi tartibda: standart emojilar Unicode tartibida, o'zimiz yuklaganlar oxirida."""
+    return sorted(await session.scalars(select(Emoji)), key=picker_order)
+
+
+async def _ensure_section(session: AsyncSession, section_id: int | None) -> None:
+    if section_id is not None and await session.get(EmojiSection, section_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Emoji section not found.")
 
 
 @router.post("/emojis/", response_model=schemas.EmojiAdminOut, status_code=status.HTTP_201_CREATED)
 async def admin_create_emoji(payload: schemas.EmojiCreate, session: SessionDep):
+    await _ensure_section(session, payload.section_id)
     emoji = Emoji(**payload.model_dump())
     session.add(emoji)
     await session.commit()
@@ -334,10 +343,25 @@ async def admin_bulk_delete_emojis(payload: schemas.EmojiBulkDeleteIn, session: 
 @router.patch("/emojis/{emoji_id}/", response_model=schemas.EmojiAdminOut)
 async def admin_update_emoji(emoji_id: int, payload: schemas.EmojiUpdate, session: SessionDep):
     emoji = await _get_or_404(session, Emoji, emoji_id)
-    for field, value in payload.model_dump(exclude_unset=True, exclude_none=True).items():
-        setattr(emoji, field, value)
+    data = payload.model_dump(exclude_unset=True)
+    if "section_id" in data:
+        await _ensure_section(session, data["section_id"])
+    for field, value in data.items():
+        if value is not None or field == "section_id":  # section_id: null → bo'limsiz
+            setattr(emoji, field, value)
     await session.commit()
     return emoji
+
+
+@router.post("/emojis/bulk_section/", response_model=schemas.EmojiBulkSectionOut)
+async def admin_bulk_section_emojis(payload: schemas.EmojiBulkSectionIn, session: SessionDep):
+    """Belgilangan emojilarni bitta so'rovda boshqa bo'limga ko'chiradi (section_id: null — bo'limsiz)."""
+    await _ensure_section(session, payload.section_id)
+    result = await session.execute(
+        update(Emoji).where(Emoji.id.in_(set(payload.ids))).values(section_id=payload.section_id)
+    )
+    await session.commit()
+    return schemas.EmojiBulkSectionOut(updated=result.rowcount)
 
 
 @router.delete("/emojis/{emoji_id}/", status_code=status.HTTP_204_NO_CONTENT)
@@ -347,6 +371,88 @@ async def admin_delete_emoji(emoji_id: int, session: SessionDep):
     await session.execute(delete(Emoji).where(Emoji.id == emoji_id))
     await session.commit()
     delete_file(emoji.image)
+
+
+# ---------- Emoji bo'limlari ----------
+async def _sections_out(session: AsyncSession) -> list[schemas.EmojiSectionAdminOut]:
+    rows = await session.execute(
+        select(EmojiSection.id, EmojiSection.name, EmojiSection.position, func.count(Emoji.id))
+        .outerjoin(Emoji, Emoji.section_id == EmojiSection.id)
+        .group_by(EmojiSection.id, EmojiSection.name, EmojiSection.position)
+        .order_by(EmojiSection.position, EmojiSection.id)
+    )
+    return [
+        schemas.EmojiSectionAdminOut(id=id_, name=name, position=position, emojis_count=count)
+        for id_, name, position, count in rows
+    ]
+
+
+async def _ensure_section_name_free(session: AsyncSession, name: str, section_id: int | None = None) -> None:
+    query = select(EmojiSection.id).where(func.lower(EmojiSection.name) == name.lower())
+    if section_id is not None:
+        query = query.where(EmojiSection.id != section_id)
+    if await session.scalar(query) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A section with this name already exists.")
+
+
+@router.get("/emoji_sections/", response_model=list[schemas.EmojiSectionAdminOut])
+async def admin_list_emoji_sections(session: SessionDep):
+    """Bo'limlar tartib bo'yicha, har birida nechta emoji borligi bilan."""
+    return await _sections_out(session)
+
+
+@router.post("/emoji_sections/", response_model=schemas.EmojiSectionAdminOut, status_code=status.HTTP_201_CREATED)
+async def admin_create_emoji_section(payload: schemas.EmojiSectionIn, session: SessionDep):
+    """Yangi bo'lim oxiriga qo'shiladi."""
+    await _ensure_section_name_free(session, payload.name)
+    last = await session.scalar(select(func.max(EmojiSection.position)))
+    section = EmojiSection(name=payload.name, position=0 if last is None else last + 1)
+    session.add(section)
+    await session.commit()
+    return schemas.EmojiSectionAdminOut(id=section.id, name=section.name, position=section.position, emojis_count=0)
+
+
+@router.post("/emoji_sections/reorder/", response_model=list[schemas.EmojiSectionAdminOut])
+async def admin_reorder_emoji_sections(payload: schemas.EmojiSectionReorderIn, session: SessionDep):
+    """Hamma bo'lim id'larini yangi tartibda yuboring (har biri bir martadan)."""
+    sections = {section.id: section for section in await session.scalars(select(EmojiSection))}
+    if len(payload.ids) != len(set(payload.ids)) or set(payload.ids) != set(sections):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Send every section id exactly once.")
+    for position, section_id in enumerate(payload.ids):
+        sections[section_id].position = position
+    await session.commit()
+    return await _sections_out(session)
+
+
+@router.post("/emoji_sections/auto_sort/", response_model=schemas.EmojiAutoSortOut)
+async def admin_auto_sort_emojis(session: SessionDep):
+    """Bo'limsiz standart emojilarni Unicode bo'limlariga (Smileys, Animals, Flags...) joylaydi.
+    Qo'lda tanlangan bo'limlarga tegmaydi; o'zimiz yuklagan rasmlar bo'limsiz qoladi."""
+    result = await auto_sort(session)
+    await session.commit()
+    return schemas.EmojiAutoSortOut(
+        sorted=result.sorted, unmatched=result.unmatched, sections_created=result.sections_created
+    )
+
+
+@router.patch("/emoji_sections/{section_id}/", response_model=schemas.EmojiSectionAdminOut)
+async def admin_rename_emoji_section(section_id: int, payload: schemas.EmojiSectionIn, session: SessionDep):
+    section = await _get_or_404(session, EmojiSection, section_id)
+    await _ensure_section_name_free(session, payload.name, section_id)
+    section.name = payload.name
+    await session.commit()
+    count = await session.scalar(select(func.count(Emoji.id)).where(Emoji.section_id == section_id))
+    return schemas.EmojiSectionAdminOut(id=section.id, name=section.name, position=section.position, emojis_count=count)
+
+
+@router.delete("/emoji_sections/{section_id}/", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_delete_emoji_section(section_id: int, session: SessionDep):
+    """Bo'lim o'chadi, undagi emojilar qoladi va bo'limsiz bo'ladi."""
+    await _get_or_404(session, EmojiSection, section_id)
+    # SQLite'da tashqi kalitlar o'chiq bo'lishi mumkin: ON DELETE SET NULL'ga ishonmasdan o'zimiz bo'shatamiz.
+    await session.execute(update(Emoji).where(Emoji.section_id == section_id).values(section_id=None))
+    await session.execute(delete(EmojiSection).where(EmojiSection.id == section_id))
+    await session.commit()
 
 
 # ---------- Foydalanuvchilar va ban ----------

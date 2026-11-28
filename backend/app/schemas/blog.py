@@ -71,6 +71,13 @@ class EmojiOut(ORMModel):
     id: int
     name: str
     image: RequiredMediaUrl
+    section_id: int | None = Field(None, description="Bo'limi (emoji_sections). None — bo'limsiz.")
+
+
+class EmojiSectionOut(ORMModel):
+    id: int
+    name: str
+    position: int
 
 
 class ReactionToggleIn(BaseModel):
