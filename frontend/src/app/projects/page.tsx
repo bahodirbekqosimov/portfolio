@@ -4,6 +4,10 @@ import { FolderGit2 } from "lucide-react";
 import { ProjectOut, HomeOut, SkillOut } from "@/types/api";
 import ProjectsListClient from "./ProjectsListClient";
 
+// Rendered on every request, like the home page and the blog: a backend hiccup affects one visit, it is never
+// cached as an empty projects page (and deploys no longer bake in an empty list from build time).
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Engineering Projects",
   description:
@@ -19,15 +23,19 @@ export const metadata: Metadata = {
   },
 };
 
-async function getProjectsData(): Promise<{ projects: ProjectOut[]; skills: SkillOut[] }> {
+async function getProjectsData(): Promise<{ projects: ProjectOut[]; skills: SkillOut[]; failed: boolean }> {
   const backendUrl = process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
   try {
     const [projectsRes, homeRes] = await Promise.all([
-      fetch(`${backendUrl}/api/v1/projects/`, { next: { revalidate: 60 } }),
-      fetch(`${backendUrl}/api/v1/home/`, { next: { revalidate: 60 } }),
+      fetch(`${backendUrl}/api/v1/projects/`, { cache: "no-store" }),
+      fetch(`${backendUrl}/api/v1/home/`, { cache: "no-store" }),
     ]);
+    if (!projectsRes.ok) {
+      console.error("Failed to load projects:", projectsRes.status);
+      return { projects: [], skills: [], failed: true };
+    }
 
-    const projects: ProjectOut[] = projectsRes.ok ? await projectsRes.json() : [];
+    const projects: ProjectOut[] = await projectsRes.json();
     const homeData: HomeOut = homeRes.ok
       ? await homeRes.json()
       : {
@@ -49,15 +57,16 @@ async function getProjectsData(): Promise<{ projects: ProjectOut[]; skills: Skil
     return {
       projects,
       skills: Array.from(skillMap.values()),
+      failed: false,
     };
   } catch (err) {
     console.error("Failed to load projects data:", err);
-    return { projects: [], skills: [] };
+    return { projects: [], skills: [], failed: true };
   }
 }
 
 export default async function ProjectsPage() {
-  const { projects, skills } = await getProjectsData();
+  const { projects, skills, failed } = await getProjectsData();
 
   // Structured Data (CollectionPage)
   const jsonLd = {
@@ -104,7 +113,22 @@ export default async function ProjectsPage() {
         </p>
       </div>
 
-      {/* Projects interactive list with Suspense */}
+      {failed ? (
+        <div className="p-12 text-center rounded-2xl border border-dashed border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+          <FolderGit2 className="w-12 h-12 mx-auto text-orange-500/50" />
+          <h2 className="text-lg font-semibold text-[var(--text-main)]">Projects could not be loaded right now</h2>
+          <p className="text-sm text-[var(--text-muted)]">Please try again in a moment.</p>
+          {/* a full reload on purpose: it asks the backend again */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a
+            href="/projects"
+            className="inline-block mt-2 px-4 py-2 rounded-lg text-sm font-medium bg-orange-600 hover:bg-orange-700 text-white"
+          >
+            Try again
+          </a>
+        </div>
+      ) : (
+      /* Projects interactive list with Suspense */
       <Suspense
         fallback={
           <div className="p-12 text-center text-sm text-[var(--text-muted)]">
@@ -114,6 +138,7 @@ export default async function ProjectsPage() {
       >
         <ProjectsListClient initialProjects={projects} allSkills={skills} />
       </Suspense>
+      )}
     </div>
   );
 }

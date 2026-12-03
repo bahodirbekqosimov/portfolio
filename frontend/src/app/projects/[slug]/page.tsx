@@ -10,13 +10,16 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function getProjectBySlug(slug: string): Promise<ProjectOut | null> {
+/** The project, null when there is no such project, or "failed" when the backend could not be reached. */
+async function getProjectBySlug(slug: string): Promise<ProjectOut | null | "failed"> {
   const backendUrl = process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
   try {
-    const res = await fetch(`${backendUrl}/api/v1/projects/`, {
-      next: { revalidate: 60 },
-    });
-    if (!res.ok) return null;
+    // Fresh on every request: a backend hiccup must not be cached and shown as "project not found".
+    const res = await fetch(`${backendUrl}/api/v1/projects/`, { cache: "no-store" });
+    if (!res.ok) {
+      console.error("Failed to load projects:", res.status);
+      return "failed";
+    }
     const projects: ProjectOut[] = await res.json();
 
     // 1. Match by exact generated slug
@@ -33,7 +36,7 @@ async function getProjectBySlug(slug: string): Promise<ProjectOut | null> {
     return null;
   } catch (err) {
     console.error("Failed to load project:", err);
-    return null;
+    return "failed";
   }
 }
 
@@ -41,6 +44,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const project = await getProjectBySlug(slug);
 
+  if (project === "failed") {
+    return { title: "Projects" };
+  }
   if (!project) {
     return {
       title: "Project Not Found",
@@ -80,6 +86,31 @@ export default async function ProjectDetailPage({ params }: PageProps) {
   const { slug } = await params;
   const project = await getProjectBySlug(slug);
 
+  if (project === "failed") {
+    return (
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
+        <div className="p-12 text-center rounded-2xl border border-dashed border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+          <FolderGit2 className="w-12 h-12 mx-auto text-orange-500/50" />
+          <h1 className="text-lg font-semibold text-[var(--text-main)]">This project could not be loaded right now</h1>
+          <p className="text-sm text-[var(--text-muted)]">Please try again in a moment.</p>
+          <div className="flex justify-center gap-3 pt-2">
+            <a
+              href={`/projects/${slug}`}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-orange-600 hover:bg-orange-700 text-white"
+            >
+              Try again
+            </a>
+            <Link
+              href="/projects"
+              className="px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border-color)] text-[var(--text-main)]"
+            >
+              All projects
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!project) {
     notFound();
   }

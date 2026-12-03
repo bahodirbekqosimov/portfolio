@@ -5,7 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import settings
 
-engine = create_async_engine(settings.database_url)
+# Bazaga ulanishlar qayta ishlatiladi. Uzoq turib qolgan ulanishni baza yopib qo'yishi mumkin (restart, idle
+# timeout). pre_ping uni berishdan oldin tekshiradi va yopilgan bo'lsa yangisini ochadi; recycle 30 daqiqadan
+# eski ulanishni almashtiradi. Bularsiz o'sha so'rov 500 ("connection is closed") bilan tugardi.
+engine = create_async_engine(settings.database_url, pool_pre_ping=True, pool_recycle=1800)
 
 if engine.dialect.name == "sqlite":
     # SQLite foreign key'larni sukut bo'yicha tekshirmaydi; Postgres bilan bir xil ishlashi uchun yoqamiz.
