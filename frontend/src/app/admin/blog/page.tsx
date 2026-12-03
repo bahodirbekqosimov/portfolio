@@ -109,12 +109,12 @@ export default function AdminBlogPage() {
   >([]);
   const [savingPost, setSavingPost] = useState(false);
   const [editorTab, setEditorTab] = useState<"editor" | "preview">("editor");
-  // Google Translate panel in the editor; stays open next time if it was left open.
+  // Google Translate panel (new-post window and editor): open unless it was closed before; that is remembered.
   const [showTranslate, setShowTranslate] = useState(() => {
     try {
-      return localStorage.getItem(TRANSLATE_KEY) === "1";
+      return localStorage.getItem(TRANSLATE_KEY) !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   const toggleTranslate = (open: boolean) => {
@@ -532,16 +532,51 @@ export default function AdminBlogPage() {
       {/* Modal 1: Create New Post */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-lg p-6 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+          <div
+            className={`w-full ${
+              showTranslate ? "max-w-2xl" : "max-w-lg"
+            } max-h-[92vh] overflow-y-auto p-6 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl space-y-5`}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-color)] pb-3">
               <h2 className="text-lg font-bold text-[var(--text-main)]">Create New Blog Post</h2>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-main)]"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleTranslate(!showTranslate)}
+                  aria-pressed={showTranslate}
+                  title="Google Translate"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                    showTranslate
+                      ? "border-orange-500/60 bg-orange-500/10 text-orange-500"
+                      : "border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-orange-500"
+                  }`}
+                >
+                  <Languages className="w-4 h-4" />
+                  Translate
+                </button>
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                  aria-label="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
+
+            {showTranslate && (
+              <TranslatePanel
+                variant="card"
+                open={showTranslate}
+                onClose={() => toggleTranslate(false)}
+                action={{
+                  label: "Use as title",
+                  done: "Title set",
+                  title: "Put the translation into the Post Title field",
+                  run: (text) => setNewTitle(text.replace(/\s+/g, " ").trim().slice(0, 255)),
+                }}
+              />
+            )}
 
             <form onSubmit={handleCreatePost} className="space-y-4">
               <div className="space-y-1.5">
@@ -947,9 +982,13 @@ export default function AdminBlogPage() {
               <TranslatePanel
                 open={showTranslate}
                 onClose={() => toggleTranslate(false)}
-                onAdd={(text) =>
-                  setEditBlocks((blocks) => [...blocks, { id: `b-new-${Date.now()}`, type: "text", text }])
-                }
+                action={{
+                  label: "Add as text block",
+                  done: "Added",
+                  title: "Add the translation to the end of the post as a new text block",
+                  run: (text) =>
+                    setEditBlocks((blocks) => [...blocks, { id: `b-new-${Date.now()}`, type: "text", text }]),
+                }}
               />
             </div>
 

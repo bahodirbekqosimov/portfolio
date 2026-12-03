@@ -76,18 +76,31 @@ function languageOptions(value: string) {
   ));
 }
 
+/** A button that does something with the finished translation, e.g. "Add as text block" or "Use as title". */
+export type TranslateAction = {
+  label: string;
+  /** Shown for a moment after the button was pressed, e.g. "Added". */
+  done: string;
+  /** Tooltip saying what the button does. */
+  title: string;
+  run: (translation: string) => void;
+};
+
 /**
- * Translator docked in the post editor: type or paste on the left, the translation appears on the right while
- * typing. The translation can be copied or added to the post as a new text block.
+ * Translator for writing posts: type or paste on the left, the translation appears on the right while typing.
+ * The translation can be copied, or handed to `action`. "docked" spans the bottom of the post editor; "card" sits
+ * inside a form.
  */
 export function TranslatePanel({
   open,
-  onAdd,
   onClose,
+  action,
+  variant = "docked",
 }: {
   open: boolean;
-  onAdd: (text: string) => void;
   onClose: () => void;
+  action?: TranslateAction;
+  variant?: "docked" | "card";
 }) {
   const [source, setSource] = useState("auto");
   const [target, setTarget] = useState("en");
@@ -95,7 +108,7 @@ export function TranslatePanel({
   const [result, setResult] = useState<Translation | null>(null);
   const [status, setStatus] = useState<"idle" | "busy" | "error">("idle");
   const [attempt, setAttempt] = useState(0);
-  const [flash, setFlash] = useState<"copied" | "added" | null>(null);
+  const [flash, setFlash] = useState<"copied" | "done" | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const flashTimer = useRef<number | undefined>(undefined);
 
@@ -136,7 +149,7 @@ export function TranslatePanel({
   const shown = hasText && !failed ? (result?.text ?? "") : "";
   const detected = hasText && !failed && source === "auto" ? (result?.detected ?? null) : null;
 
-  const showFlash = (kind: "copied" | "added") => {
+  const showFlash = (kind: "copied" | "done") => {
     setFlash(kind);
     window.clearTimeout(flashTimer.current);
     flashTimer.current = window.setTimeout(() => setFlash(null), 1600);
@@ -163,7 +176,11 @@ export function TranslatePanel({
   return (
     <section
       aria-label="Google Translate"
-      className="border-t border-[var(--border-color)] bg-[var(--bg-subtle)] p-3 sm:px-6 sm:py-4 space-y-2.5 max-h-[40vh] sm:max-h-[45vh] overflow-y-auto"
+      className={`bg-[var(--bg-subtle)] space-y-2.5 ${
+        variant === "docked"
+          ? "border-t border-[var(--border-color)] p-3 sm:px-6 sm:py-4 max-h-[40vh] sm:max-h-[45vh] overflow-y-auto"
+          : "rounded-xl border border-[var(--border-color)] p-3"
+      }`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-main)] mr-auto">
@@ -279,19 +296,21 @@ export function TranslatePanel({
                 {flash === "copied" ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
                 {flash === "copied" ? "Copied" : "Copy"}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onAdd(shown);
-                  showFlash("added");
-                }}
-                disabled={!shown}
-                className={smallButton}
-                title="Add the translation to the end of the post as a new text block"
-              >
-                {flash === "added" ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Plus className="w-3.5 h-3.5" />}
-                {flash === "added" ? "Added" : "Add as text block"}
-              </button>
+              {action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    action.run(shown);
+                    showFlash("done");
+                  }}
+                  disabled={!shown}
+                  className={smallButton}
+                  title={action.title}
+                >
+                  {flash === "done" ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Plus className="w-3.5 h-3.5" />}
+                  {flash === "done" ? action.done : action.label}
+                </button>
+              )}
             </div>
           </div>
         </div>
