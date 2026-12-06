@@ -1,3 +1,6 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
 import type { ImageBlockOut } from "@/types/api";
 
 export function formatBytes(size: number | null | undefined): string {
@@ -25,20 +28,7 @@ export function BlogMediaBlock({ block }: { block: ImageBlockOut }) {
   const caption = block.alt_text && block.alt_text !== block.name ? block.alt_text : null;
 
   if (block.type === "video") {
-    return (
-      <figure className="my-6 rounded-xl overflow-hidden border border-[var(--border-color)] bg-black shadow-sm">
-        <video src={block.url} controls playsInline preload="metadata" className="w-full max-h-[560px] bg-black">
-          <a href={block.url} download={name}>
-            {name}
-          </a>
-        </video>
-        {caption && (
-          <figcaption className="p-2.5 text-center text-xs text-[var(--text-muted)] italic bg-[var(--bg-card)]">
-            {caption}
-          </figcaption>
-        )}
-      </figure>
-    );
+    return <BlogVideo url={block.url} name={name} caption={caption} mime={block.mime} size={block.size} />;
   }
 
   if (block.type === "audio") {
@@ -81,5 +71,111 @@ export function BlogMediaBlock({ block }: { block: ImageBlockOut }) {
         <path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" />
       </svg>
     </a>
+  );
+}
+
+/** Stickers and GIF-style clips are short: they play by themselves, muted and looping, like a GIF. */
+const ANIMATION_MAX_SECONDS = 10;
+const STICKER_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * A video in a post. A sticker (small .webm, e.g. a Telegram video sticker) or any clip of up to 10 seconds plays
+ * like a GIF: by itself, muted, looping, without controls or a black frame, and only while on screen. A click turns
+ * it into a normal video with sound and controls. Longer videos keep their controls and never start by themselves.
+ */
+function BlogVideo({
+  url,
+  name,
+  caption,
+  mime,
+  size,
+}: {
+  url: string;
+  name: string;
+  caption: string | null;
+  mime?: string | null;
+  size?: number | null;
+}) {
+  const sticker = mime === "video/webm" && !!size && size <= STICKER_MAX_BYTES;
+  const [mode, setMode] = useState<"animation" | "video">(sticker ? "animation" : "video");
+  const [userChose, setUserChose] = useState(false);
+  const ref = useRef<HTMLVideoElement>(null);
+
+  // The length decides once it is known: up to 10 s plays like a GIF, longer is a normal video
+  // (a small .webm starts as a sticker but turns back into a video if it is long). The length may already be
+  // known before the page becomes interactive, so it is checked right away too, not only on the event.
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || userChose) return;
+    const decide = () => {
+      if (Number.isFinite(video.duration)) setMode(video.duration <= ANIMATION_MAX_SECONDS ? "animation" : "video");
+    };
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) queueMicrotask(decide);
+    video.addEventListener("loadedmetadata", decide);
+    return () => video.removeEventListener("loadedmetadata", decide);
+  }, [mode, userChose]);
+
+  // An animation plays only while it is on screen.
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || mode !== "animation") return;
+    video.muted = true;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) video.play().catch(() => {});
+        else video.pause();
+      },
+      { threshold: 0.25 }
+    );
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [mode]);
+
+  if (mode === "animation") {
+    return (
+      // key: switching modes makes a new <video>, so a GIF-style clip that played muted never goes on playing as a video
+      <figure key="animation" className="my-6 flex flex-col items-center">
+        <video
+          ref={ref}
+          src={url}
+          muted
+          loop
+          playsInline
+          autoPlay
+          preload="auto"
+          onClick={() => {
+            setUserChose(true);
+            setMode("video");
+          }}
+          title="Click for sound and controls"
+          aria-label={caption || name}
+          className="block max-w-full max-h-[420px] h-auto w-auto cursor-pointer rounded-xl"
+        />
+        {caption && <figcaption className="mt-2 text-center text-xs text-[var(--text-muted)] italic">{caption}</figcaption>}
+      </figure>
+    );
+  }
+
+  return (
+    <figure key="video" className="my-6 rounded-xl overflow-hidden border border-[var(--border-color)] bg-black shadow-sm">
+      <video
+        ref={ref}
+        src={url}
+        controls
+        playsInline
+        preload="metadata"
+        autoPlay={userChose}
+        className="w-full max-h-[560px] bg-black"
+      >
+        <a href={url} download={name}>
+          {name}
+        </a>
+      </video>
+      {caption && (
+        <figcaption className="p-2.5 text-center text-xs text-[var(--text-muted)] italic bg-[var(--bg-card)]">
+          {caption}
+        </figcaption>
+      )}
+    </figure>
   );
 }

@@ -125,6 +125,7 @@ async def test_new_post_emails_go_out_over_one_connection(monkeypatch):
                 raise aiosmtplib.SMTPRecipientsRefused([])
             events.append(("send", message["To"], message["Subject"], message["List-Unsubscribe"],
                            message["List-Unsubscribe-Post"], message.get_body(("html",)).get_content()))
+            return {}, "2.0.0 OK: queued as <test>"
 
         async def quit(self):
             events.append(("quit",))
@@ -195,6 +196,7 @@ async def test_one_rejected_message_or_a_dropped_connection_does_not_stop_the_re
                 dropped["done"] = True
                 raise aiosmtplib.SMTPServerDisconnected("gone")
             events.append(f"sent:{to}")
+            return {}, "2.0.0 OK: queued as <test>"
 
         async def quit(self):
             events.append("quit")

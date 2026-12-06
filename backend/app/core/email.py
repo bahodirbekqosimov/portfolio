@@ -268,6 +268,12 @@ def _new_post_message(post: NewPostEmail, recipient: Recipient) -> EmailMessage:
     return message
 
 
+def _masked(email: str) -> str:
+    """Logga to'liq manzil yozilmaydi: "ba***@gmail.com"."""
+    local, _, domain = email.partition("@")
+    return f"{local[:2]}***@{domain}"
+
+
 async def send_new_post_emails(post: NewPostEmail, recipients: list[Recipient]) -> int:
     """Har bir obunachiga alohida xat (bitta SMTP ulanishida). Yuborilganlar sonini qaytaradi.
     Bitta manzil xato bersa qolganlariga yuborish davom etadi."""
@@ -288,8 +294,10 @@ async def send_new_post_emails(post: NewPostEmail, recipients: list[Recipient]) 
         for recipient in recipients:
             for attempt in (1, 2):
                 try:
-                    await smtp.send_message(_new_post_message(post, recipient))
+                    _, response = await smtp.send_message(_new_post_message(post, recipient))
                     sent += 1
+                    # Brevo javobidagi "queued as <id>" bilan xatni Brevo -> Transactional -> Logs'da topish mumkin.
+                    logger.info("Yangi post xati %s: %s", _masked(recipient.email), response)
                     break
                 except aiosmtplib.SMTPServerDisconnected:
                     # Ulanish uzildi: bir marta qayta ulanib, shu xatni yana yuboramiz.
