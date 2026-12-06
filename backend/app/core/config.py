@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     # Brevo kabi relay'da login boshqa bo'ladi, shuning uchun alohida: noreply@bahodirbek.uz.
     email_from: str = ""
     email_from_name: str = "bahodirbek.uz"
+    # Xatlardagi havolalar uchun saytning to'liq manzili (oxirida / siz).
+    site_url: str = "https://bahodirbek.uz"
 
     email_code_ttl_minutes: int = 15
     email_code_resend_seconds: int = 60

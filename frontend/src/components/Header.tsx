@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Sun, Moon, Menu, X, User, LogOut, Shield, Bookmark, LayoutDashboard } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
+import NotificationBell from "@/components/NotificationBell";
 
 export default function Header() {
   const pathname = usePathname();
@@ -68,6 +69,7 @@ export default function Header() {
 
         {/* Right: Controls & Auth */}
         <div className="hidden md:flex items-center gap-3">
+          {isAuthenticated && user && <NotificationBell />}
           {/* Theme Toggle Button */}
           <button
             onClick={toggleTheme}
@@ -183,6 +185,7 @@ export default function Header() {
 
         {/* Mobile Menu & Theme Toggle */}
         <div className="flex md:hidden items-center gap-2">
+          {isAuthenticated && user && <NotificationBell />}
           <button
             onClick={toggleTheme}
             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}

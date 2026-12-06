@@ -15,6 +15,7 @@ import {
   Save,
 } from "lucide-react";
 import BlogSubNav from "@/components/BlogSubNav";
+import { Switch } from "@/components/Switch";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 
@@ -25,6 +26,22 @@ export default function ProfilePage() {
   const [updatingName, setUpdatingName] = useState(false);
   const [nameSuccess, setNameSuccess] = useState(false);
   const [nameError, setNameError] = useState("");
+
+  const [savingEmails, setSavingEmails] = useState(false);
+  const [emailsError, setEmailsError] = useState("");
+
+  const handleEmailsToggle = async (on: boolean) => {
+    setSavingEmails(true);
+    setEmailsError("");
+    try {
+      await api.put("/api/v1/notifications/settings/", { notify_new_posts: on });
+      await refreshProfile();
+    } catch (err) {
+      setEmailsError(err instanceof Error && err.message ? err.message : "Failed to save the email setting.");
+    } finally {
+      setSavingEmails(false);
+    }
+  };
 
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState("");
@@ -258,6 +275,26 @@ export default function ProfilePage() {
                 </button>
               </div>
             </form>
+
+            {/* Emails about new posts */}
+            <div className="pt-6 border-t border-[var(--border-color)] space-y-2">
+              <h3 className="text-sm font-bold text-[var(--text-main)]">Notifications</h3>
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] cursor-pointer">
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-[var(--text-main)]">Email me about new posts</span>
+                  <span className="block text-xs text-[var(--text-muted)]">
+                    A short email to {user.email} when a new post is published.
+                  </span>
+                </span>
+                <Switch
+                  checked={user.notify_new_posts}
+                  onChange={handleEmailsToggle}
+                  disabled={savingEmails}
+                  label="Email me about new posts"
+                />
+              </label>
+              {emailsError && <p className="text-xs text-red-500">{emailsError}</p>}
+            </div>
           </div>
         </div>
       )}

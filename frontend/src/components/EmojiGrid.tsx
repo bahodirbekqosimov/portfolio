@@ -50,11 +50,14 @@ export function EmojiGrid({
   emojis,
   onPick,
   selectedId = null,
+  large = false,
 }: {
   emojis: EmojiOut[];
   onPick: (emoji: EmojiOut) => void;
   /** Highlighted emoji (e.g. the reaction the reader already gave). */
   selectedId?: number | null;
+  /** Bigger emojis (post reactions). */
+  large?: boolean;
 }) {
   const sections = useEmojiSections();
   const [search, setSearch] = useState("");
@@ -115,7 +118,7 @@ export function EmojiGrid({
       aria-label={emoji.name}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={emoji.image} alt="" loading="lazy" draggable={false} className="w-6 h-6 object-contain" />
+      <img src={emoji.image} alt="" loading="lazy" draggable={false} className={`${large ? "w-9 h-9" : "w-6 h-6"} object-contain`} />
     </button>
   );
 
@@ -156,12 +159,12 @@ export function EmojiGrid({
         </div>
       )}
 
-      <div ref={scroller} onScroll={onScroll} className="relative h-60 overflow-y-auto overscroll-contain pr-0.5">
+      <div ref={scroller} onScroll={onScroll} className={`relative ${large ? "h-72" : "h-60"} overflow-y-auto overscroll-contain pr-0.5`}>
         {emojis.length === 0 ? (
           <div className="py-6 text-center text-xs text-[var(--text-muted)]">Loading…</div>
         ) : query ? (
           matches.length ? (
-            <div className="grid grid-cols-8 gap-0.5">{matches.map(button)}</div>
+            <div className={`grid ${large ? "grid-cols-7" : "grid-cols-8"} gap-0.5`}>{matches.map(button)}</div>
           ) : (
             <div className="py-6 text-center text-xs text-[var(--text-muted)]">No emoji found</div>
           )
@@ -181,7 +184,7 @@ export function EmojiGrid({
                   {group.name}
                 </h3>
               )}
-              <div className="grid grid-cols-8 gap-0.5 pb-1">{group.emojis.map(button)}</div>
+              <div className={`grid ${large ? "grid-cols-7" : "grid-cols-8"} gap-0.5 pb-1`}>{group.emojis.map(button)}</div>
             </section>
           ))
         )}

@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 
-from app.api.v1 import admin, auth, blog, comments, home, profile, users
+from app.api.v1 import admin, auth, blog, comments, home, notifications, profile, users
 from app.core.config import settings
 from app.core.database import engine
 
@@ -52,7 +52,7 @@ async def integrity_error_handler(_: Request, __: IntegrityError) -> JSONRespons
 
 
 api_v1 = APIRouter(prefix="/api/v1")
-for module in (auth, users, home, blog, comments, admin):
+for module in (auth, users, home, blog, comments, notifications, admin):
     api_v1.include_router(module.router)
 api_v1.include_router(profile.public_router)
 api_v1.include_router(profile.admin_router)

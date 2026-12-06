@@ -15,6 +15,20 @@ export interface UserMe {
   email: string;
   is_admin: boolean;
   created_at: string;
+  /** Emails about new posts are on. */
+  notify_new_posts: boolean;
+}
+
+export interface NotificationItem {
+  title: string;
+  slug: string;
+  published_at: string;
+  unread: boolean;
+}
+
+export interface NotificationsOut {
+  unread: number;
+  items: NotificationItem[];
 }
 
 export interface UserAdminOut {

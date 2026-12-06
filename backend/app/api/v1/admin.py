@@ -2,17 +2,19 @@ from typing import Annotated
 
 import httpx
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
 from slugify import slugify
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.api.deps import SessionDep, require_admin
 from app.api.v1.blog import _like, serialize_blocks
 from app.api.v1.comments import soft_delete
 from app.core.emoji_sections import auto_sort, picker_order
+from app.core.notifications import notify_new_post
 from app.core.storage import delete_file, media_url, save_image, save_media
 from app.models import (
     BlockType,
@@ -193,7 +195,7 @@ async def admin_list_posts(
 
 
 @router.post("/blog_posts/", response_model=schemas.PostAdminOut, status_code=status.HTTP_201_CREATED)
-async def admin_create_post(payload: schemas.PostCreate, session: SessionDep):
+async def admin_create_post(payload: schemas.PostCreate, session: SessionDep, background: BackgroundTasks):
     if payload.slug:
         await _ensure_slug_free(session, payload.slug)
     post = BlogPost(
@@ -208,6 +210,8 @@ async def admin_create_post(payload: schemas.PostCreate, session: SessionDep):
     await session.flush()
     await _replace_blocks(session, post.id, payload.content)
     await session.commit()
+    if post.published_at is not None:
+        background.add_task(notify_new_post, post.id)  # javob ketgandan keyin, obunachilarga xat
     return _post_out(await _load_post(session, post.id))
 
 
@@ -217,8 +221,11 @@ async def admin_get_post(post_id: int, session: SessionDep):
 
 
 @router.patch("/blog_posts/{post_id}/", response_model=schemas.PostAdminOut)
-async def admin_update_post(post_id: int, payload: schemas.PostUpdate, session: SessionDep):
+async def admin_update_post(
+    post_id: int, payload: schemas.PostUpdate, session: SessionDep, background: BackgroundTasks
+):
     post = await _load_post(session, post_id)
+    first_publish = False
     data = payload.model_dump(exclude_unset=True, exclude={"tags", "content"})
     if data.get("slug"):
         await _ensure_slug_free(session, data["slug"], post.id)
@@ -228,13 +235,28 @@ async def admin_update_post(post_id: int, payload: schemas.PostUpdate, session: 
     for field, value in data.items():
         setattr(post, field, value)
     if post.status == PostStatus.published and post.published_at is None:
-        post.published_at = utcnow()
+        # published_at faqat birinchi chop etishda yoziladi. "WHERE published_at IS NULL" bilan egallaymiz:
+        # bir vaqtda kelgan ikkinchi so'rov 0 qator yangilaydi va xatlarni qayta yubormaydi.
+        now = utcnow()
+        claimed = await session.execute(
+            update(BlogPost)
+            .where(BlogPost.id == post.id, BlogPost.published_at.is_(None))
+            .values(published_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        first_publish = claimed.rowcount == 1
+        if first_publish:
+            set_committed_value(post, "published_at", now)
+        else:  # boshqa so'rov biroz oldin chop etib ulgurgan: uning vaqtini olamiz
+            await session.refresh(post, ["published_at"])
     if payload.tags is not None:
         post.tags = await _resolve_tags(session, payload.tags)
     if payload.content is not None:
         await _replace_blocks(session, post.id, payload.content)
         post.updated_at = utcnow()
     await session.commit()
+    if first_publish:
+        background.add_task(notify_new_post, post.id)  # faqat bir marta: qayta yoqilganda yuborilmaydi
     return _post_out(await _load_post(session, post.id))
 
 

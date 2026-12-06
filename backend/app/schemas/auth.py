@@ -68,6 +68,7 @@ class UserMe(UserPublic):
     email: str
     is_admin: bool
     created_at: datetime
+    notify_new_posts: bool
 
 
 class UserUpdateIn(BaseModel):

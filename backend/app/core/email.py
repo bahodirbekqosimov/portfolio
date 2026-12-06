@@ -181,3 +181,132 @@ async def send_verification_code(to: str, code: str) -> None:
 
 async def send_password_reset_code(to: str, code: str) -> None:
     await _send_code(to, PASSWORD_RESET_EMAIL, code)
+
+
+# ---------- Yangi post haqida xat (obunachilarga) ----------
+@dataclass(frozen=True)
+class NewPostEmail:
+    title: str
+    excerpt: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Recipient:
+    email: str
+    name: str
+    unsubscribe_url: str  # brauzerda ochiladigan sahifa
+    one_click_url: str  # pochta dasturining "Unsubscribe" tugmasi uchun (RFC 8058)
+
+
+def _new_post_text(post: NewPostEmail, recipient: Recipient, brand: str) -> str:
+    return (
+        f"Hello {recipient.name},\n\n"
+        f"A new post was published on {brand}:\n\n"
+        f"{post.title}\n{'-' * len(post.title)}\n"
+        + (f"{post.excerpt}\n\n" if post.excerpt else "\n")
+        + f"Read it here: {post.url}\n\n"
+        f"Best regards,\n{brand}\n\n"
+        f"You get this email because you have an account on {brand}.\n"
+        f"Stop these emails: {recipient.unsubscribe_url}\n"
+    )
+
+
+def _new_post_html(post: NewPostEmail, recipient: Recipient, brand: str) -> str:
+    e = escape
+    excerpt = (
+        f'<p style="margin:0 0 24px;font-size:15px;line-height:23px;color:#3f3f46">{e(post.excerpt)}</p>'
+        if post.excerpt
+        else ""
+    )
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>{e(post.title)}</title></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{e(post.excerpt[:140])}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td style="padding:0 4px 16px;font-size:18px;font-weight:800;color:#18181b">
+<span style="color:#ea580c">&#9679;</span>&nbsp;{e(brand)}</td></tr>
+<tr><td style="background:#ffffff;border-radius:16px;border:1px solid #e4e4e7;overflow:hidden">
+<div style="height:4px;background:#ea580c;border-radius:16px 16px 0 0"></div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:32px 32px 28px">
+<div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#ea580c;margin-bottom:10px">New post</div>
+<h1 style="margin:0 0 16px;font-size:22px;line-height:30px;font-weight:800;color:#18181b">{e(post.title)}</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:23px;color:#3f3f46">Hello {e(recipient.name)},</p>
+{excerpt}
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:12px;background:#ea580c">
+<a href="{e(post.url)}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">Read the post &rarr;</a>
+</td></tr></table>
+<p style="margin:28px 0 0;font-size:14px;line-height:21px;color:#3f3f46">Best regards,<br><strong>{e(brand)}</strong></p>
+</td></tr></table>
+</td></tr>
+<tr><td style="padding:20px 8px 0;text-align:center;font-size:12px;line-height:18px;color:#a1a1aa">
+You get this email because you have an account on {e(brand)}.<br>
+<a href="{e(recipient.unsubscribe_url)}" style="color:#a1a1aa;text-decoration:underline">Stop emails about new posts</a>
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>"""
+
+
+def _new_post_message(post: NewPostEmail, recipient: Recipient) -> EmailMessage:
+    sender = settings.email_sender
+    brand = settings.email_from_name
+    message = EmailMessage()
+    message["From"] = formataddr((brand, sender))
+    message["To"] = recipient.email
+    message["Subject"] = f"New post: {' '.join(post.title.split())}"  # sarlavha qatorlarga bo'linmasin
+    message["Date"] = formatdate(localtime=False, usegmt=True)
+    message["Message-ID"] = make_msgid(domain=sender.rpartition("@")[2] or None)
+    # Pochta dasturlari "Unsubscribe" tugmasini ko'rsatadi; bir bosishda bekor qilinadi.
+    message["List-Unsubscribe"] = f"<{recipient.one_click_url}>"
+    message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    message.set_content(_new_post_text(post, recipient, brand))
+    message.add_alternative(_new_post_html(post, recipient, brand), subtype="html")
+    return message
+
+
+async def send_new_post_emails(post: NewPostEmail, recipients: list[Recipient]) -> int:
+    """Har bir obunachiga alohida xat (bitta SMTP ulanishida). Yuborilganlar sonini qaytaradi.
+    Bitta manzil xato bersa qolganlariga yuborish davom etadi."""
+    if not recipients:
+        return 0
+    if not settings.smtp_password:
+        logger.warning("SMTP sozlanmagan: '%s' haqida %d ta xat yuborilmadi", post.title, len(recipients))
+        return 0
+    sent = 0
+    smtp = aiosmtplib.SMTP(hostname=settings.smtp_host, port=settings.smtp_port, start_tls=True, timeout=20)
+
+    async def open_connection() -> None:
+        await smtp.connect()
+        await smtp.login(settings.smtp_user, settings.smtp_password)
+
+    try:
+        await open_connection()
+        for recipient in recipients:
+            for attempt in (1, 2):
+                try:
+                    await smtp.send_message(_new_post_message(post, recipient))
+                    sent += 1
+                    break
+                except aiosmtplib.SMTPServerDisconnected:
+                    # Ulanish uzildi: bir marta qayta ulanib, shu xatni yana yuboramiz.
+                    if attempt == 2:
+                        raise
+                    logger.warning("SMTP ulanishi uzildi, qayta ulanilmoqda")
+                    await open_connection()
+                except (aiosmtplib.SMTPRecipientsRefused, aiosmtplib.SMTPResponseException, ValueError) as error:
+                    # Faqat shu xat rad etildi (manzil, limit, mazmun): qolganlariga yuborish davom etadi.
+                    logger.warning("Yangi post xati %s ga yuborilmadi: %s", recipient.email, error)
+                    break
+    except (aiosmtplib.SMTPException, OSError):
+        logger.exception("Yangi post xatlarini yuborishda xato (%d/%d yuborildi)", sent, len(recipients))
+    finally:
+        try:
+            await smtp.quit()
+        except (aiosmtplib.SMTPException, OSError):
+            pass
+    logger.info("'%s' haqida %d/%d xat yuborildi", post.title, sent, len(recipients))
+    return sent

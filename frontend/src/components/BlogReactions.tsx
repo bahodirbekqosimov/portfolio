@@ -69,7 +69,7 @@ export default function BlogReactions({
           key={r.emoji_id}
           onClick={() => handleToggleReaction(r.emoji_id)}
           disabled={loadingEmojiId === r.emoji_id}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border transition-all ${
+          className={`inline-flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-full text-sm sm:text-base font-semibold border transition-all ${
             r.reacted_by_me
               ? "bg-orange-500/15 border-orange-500 text-orange-500 shadow-sm"
               : "border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-main)]"
@@ -78,11 +78,11 @@ export default function BlogReactions({
         >
           {r.image ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={r.image} alt={r.name} className="w-4 h-4 object-contain inline-block" />
+            <img src={r.image} alt={r.name} className="w-8 h-8 object-contain inline-block" />
           ) : (
             <span>{r.name}</span>
           )}
-          <span className="font-semibold">{r.count}</span>
+          <span className="tabular-nums">{r.count}</span>
         </button>
       ))}
 
@@ -96,10 +96,10 @@ export default function BlogReactions({
               setShowPicker(!showPicker);
             }
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium border border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-muted)] hover:text-orange-500 transition-colors"
+          className="inline-flex items-center gap-1.5 h-11 px-4 rounded-full text-sm sm:text-base font-medium border border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-muted)] hover:text-orange-500 transition-colors"
           title="Add a reaction"
         >
-          <Smile className="w-4 h-4" />
+          <Smile className="w-5 h-5" />
           <span>React</span>
           <Plus className="w-3 h-3" />
         </button>
@@ -109,10 +109,11 @@ export default function BlogReactions({
           <>
             <div className="fixed inset-0 z-30" onClick={closePicker} />
             <div
-              className="absolute left-0 bottom-full mb-2 w-[min(20rem,calc(100vw-2rem))] p-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl z-40 animate-in fade-in zoom-in-95"
+              className="absolute left-0 bottom-full mb-2 w-[min(24rem,calc(100vw-2rem))] p-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl z-40 animate-in fade-in zoom-in-95"
               onKeyDown={(e) => e.key === "Escape" && closePicker()}
             >
               <EmojiGrid
+                large
                 emojis={availableEmojis}
                 selectedId={myEmojiId}
                 onPick={(emoji) => handleToggleReaction(emoji.id)}

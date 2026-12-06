@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedAtMixin, IdMixin, IdType, TimestampMixin, UTCDateTime
@@ -21,6 +21,10 @@ class User(IdMixin, TimestampMixin, Base):
     banned_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Oshirilsa foydalanuvchining barcha eski tokenlari bekor bo'ladi (logout, ban).
     token_version: Mapped[int] = mapped_column(Integer, default=0)
+    # Yangi post chop etilganda email kelsinmi (xatdagi havola yoki profil orqali o'chiriladi).
+    notify_new_posts: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # Qo'ng'iroqcha oxirgi marta ochilgan vaqt: undan keyin chiqqan postlar "yangi" hisoblanadi.
+    notifications_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class EmailCodeMixin(IdMixin, CreatedAtMixin):
