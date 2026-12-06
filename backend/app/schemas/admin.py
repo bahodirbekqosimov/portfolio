@@ -53,6 +53,11 @@ class MediaOut(ORMModel):
     mime: str | None = None
     size: int | None = None
     name: str | None = Field(default=None, validation_alias="original_name")
+    autoplay: bool = False
+
+
+class MediaUpdate(BaseModel):
+    autoplay: bool
 
 
 class PostAdminOut(BaseModel):

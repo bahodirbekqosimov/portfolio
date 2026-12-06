@@ -104,7 +104,7 @@ export default function AdminBlogPage() {
   const [editBlocks, setEditBlocks] = useState<
     Array<
       | { id: string; type: "text"; text: string }
-      | { id: string; type: "image"; kind: MediaKind; media_id: number; url?: string; alt_text?: string | null; name?: string | null; size?: number | null }
+      | { id: string; type: "image"; kind: MediaKind; media_id: number; url?: string; alt_text?: string | null; name?: string | null; size?: number | null; autoplay?: boolean }
     >
   >([]);
   const [savingPost, setSavingPost] = useState(false);
@@ -252,6 +252,7 @@ export default function AdminBlogPage() {
             alt_text: b.alt_text || media?.alt_text,
             name: b.name ?? media?.name,
             size: b.size ?? media?.size,
+            autoplay: b.autoplay ?? media?.autoplay ?? false,
           };
         }
         return {
@@ -278,6 +279,21 @@ export default function AdminBlogPage() {
         text: "",
       },
     ]);
+  };
+
+  // Auto-play is a setting of the uploaded video itself, so it is saved at once (not with "Save Post").
+  const handleToggleAutoplay = async (mediaId: number, on: boolean) => {
+    const set = (value: boolean) =>
+      setEditBlocks((blocks) =>
+        blocks.map((b) => (b.type === "image" && b.media_id === mediaId ? { ...b, autoplay: value } : b))
+      );
+    set(on);
+    try {
+      await api.patch(`/api/v1/admin/media/${mediaId}/`, { autoplay: on });
+    } catch (err) {
+      set(!on);
+      notify(err instanceof Error && err.message ? err.message : "Failed to save auto-play");
+    }
   };
 
   const handleUploadImageBlock = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -308,6 +324,7 @@ export default function AdminBlogPage() {
           alt_text: media.alt_text,
           name: media.name,
           size: media.size,
+          autoplay: media.autoplay ?? false,
         },
       ]);
 
@@ -901,7 +918,18 @@ export default function AdminBlogPage() {
                                 </div>
                               )}
                               {block.url && block.kind === "video" && (
-                                <video src={block.url} controls preload="metadata" className="w-40 max-h-28 rounded-lg bg-black flex-shrink-0" />
+                                <div className="flex flex-col items-center gap-2 flex-shrink-0">
+                                  <video src={block.url} controls preload="metadata" className="w-40 max-h-28 rounded-lg bg-black" />
+                                  <label className="flex items-center gap-2 text-xs font-medium text-[var(--text-main)] cursor-pointer">
+                                    <Switch
+                                      size="sm"
+                                      checked={!!block.autoplay}
+                                      onChange={(on) => handleToggleAutoplay(block.media_id, on)}
+                                      label="Auto-play"
+                                    />
+                                    Auto-play
+                                  </label>
+                                </div>
                               )}
                               {block.url && block.kind === "audio" && (
                                 <audio src={block.url} controls preload="metadata" className="w-60 flex-shrink-0" />
@@ -968,7 +996,7 @@ export default function AdminBlogPage() {
                       ) : (
                         <BlogMediaBlock
                           key={idx}
-                          block={{ type: block.kind, media_id: block.media_id, url: block.url ?? "", alt_text: block.alt_text ?? null, name: block.name, size: block.size }}
+                          block={{ type: block.kind, media_id: block.media_id, url: block.url ?? "", alt_text: block.alt_text ?? null, name: block.name, size: block.size, autoplay: block.autoplay }}
                         />
                       )
                     )}

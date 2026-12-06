@@ -61,6 +61,7 @@ def serialize_blocks(blocks: list[PostBlock]) -> list[TextBlockOut | ImageBlockO
             name=block.media.original_name,
             mime=block.media.mime,
             size=block.media.size,
+            autoplay=block.media.autoplay,
         )
         for block in blocks
     ]

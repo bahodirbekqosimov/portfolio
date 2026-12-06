@@ -416,3 +416,22 @@ async def test_admin_tags_lists_every_tag(client, admin_headers, make_user, make
 
     user = await make_user("reader@example.com")
     assert (await client.get(f"{API}/admin/tags/", headers=user)).status_code == 403
+
+
+async def test_video_autoplay_switch(client, admin_headers, make_post):
+    post = await make_post("Stikerli post")
+    sticker = await _upload_any(client, admin_headers, post["id"], "sticker.webm", b"\x1a\x45\xdf\xa3" + b"\x00" * 3000, "video/webm")
+    clip = await _upload_any(client, admin_headers, post["id"], "klip.mp4", b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"\x00" * 2000, "video/mp4")
+    # a small .webm (a sticker) plays by itself from the start; other videos do not
+    assert (sticker["kind"], sticker["autoplay"]) == ("video", True)
+    assert (clip["kind"], clip["autoplay"]) == ("video", False)
+
+    response = await client.patch(f"{API}/admin/media/{clip['id']}/", json={"autoplay": True}, headers=admin_headers)
+    assert response.status_code == 200 and response.json()["autoplay"] is True
+    await client.patch(f"{API}/admin/media/{sticker['id']}/", json={"autoplay": False}, headers=admin_headers)
+
+    content = [{"type": "video", "media_id": sticker["id"]}, {"type": "video", "media_id": clip["id"]}]
+    await client.patch(f"{API}/admin/blog_posts/{post['id']}/", json={"content": content}, headers=admin_headers)
+    detail = (await client.get(f"{API}/blog_posts/{post['slug']}/")).json()
+    assert [block["autoplay"] for block in detail["content"]] == [False, True]
+    assert (await client.patch(f"{API}/admin/media/999/", json={"autoplay": True}, headers=admin_headers)).status_code == 404

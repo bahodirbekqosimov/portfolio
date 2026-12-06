@@ -28,7 +28,7 @@ export function BlogMediaBlock({ block }: { block: ImageBlockOut }) {
   const caption = block.alt_text && block.alt_text !== block.name ? block.alt_text : null;
 
   if (block.type === "video") {
-    return <BlogVideo url={block.url} name={name} caption={caption} mime={block.mime} size={block.size} />;
+    return <BlogVideo url={block.url} name={name} caption={caption} autoplay={!!block.autoplay} />;
   }
 
   if (block.type === "audio") {
@@ -74,46 +74,25 @@ export function BlogMediaBlock({ block }: { block: ImageBlockOut }) {
   );
 }
 
-/** Stickers and GIF-style clips are short: they play by themselves, muted and looping, like a GIF. */
-const ANIMATION_MAX_SECONDS = 10;
-const STICKER_MAX_BYTES = 2 * 1024 * 1024;
-
 /**
- * A video in a post. A sticker (small .webm, e.g. a Telegram video sticker) or any clip of up to 10 seconds plays
- * like a GIF: by itself, muted, looping, without controls or a black frame, and only while on screen. A click turns
- * it into a normal video with sound and controls. Longer videos keep their controls and never start by themselves.
+ * A video in a post. With auto-play on (a switch in the post editor; stickers get it on upload) it plays like a
+ * GIF: by itself, muted, looping, without controls or a black frame, and only while on screen. A click turns it
+ * into a normal video with sound and controls. With auto-play off it is a normal video that never starts by itself.
  */
 function BlogVideo({
   url,
   name,
   caption,
-  mime,
-  size,
+  autoplay,
 }: {
   url: string;
   name: string;
   caption: string | null;
-  mime?: string | null;
-  size?: number | null;
+  autoplay: boolean;
 }) {
-  const sticker = mime === "video/webm" && !!size && size <= STICKER_MAX_BYTES;
-  const [mode, setMode] = useState<"animation" | "video">(sticker ? "animation" : "video");
   const [userChose, setUserChose] = useState(false);
+  const mode = autoplay && !userChose ? "animation" : "video";
   const ref = useRef<HTMLVideoElement>(null);
-
-  // The length decides once it is known: up to 10 s plays like a GIF, longer is a normal video
-  // (a small .webm starts as a sticker but turns back into a video if it is long). The length may already be
-  // known before the page becomes interactive, so it is checked right away too, not only on the event.
-  useEffect(() => {
-    const video = ref.current;
-    if (!video || userChose) return;
-    const decide = () => {
-      if (Number.isFinite(video.duration)) setMode(video.duration <= ANIMATION_MAX_SECONDS ? "animation" : "video");
-    };
-    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) queueMicrotask(decide);
-    video.addEventListener("loadedmetadata", decide);
-    return () => video.removeEventListener("loadedmetadata", decide);
-  }, [mode, userChose]);
 
   // An animation plays only while it is on screen.
   useEffect(() => {
@@ -143,10 +122,7 @@ function BlogVideo({
           playsInline
           autoPlay
           preload="auto"
-          onClick={() => {
-            setUserChose(true);
-            setMode("video");
-          }}
+          onClick={() => setUserChose(true)}
           title="Click for sound and controls"
           aria-label={caption || name}
           className="block max-w-full max-h-[420px] h-auto w-auto cursor-pointer rounded-xl"

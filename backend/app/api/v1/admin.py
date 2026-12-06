@@ -284,9 +284,26 @@ async def admin_upload_media(
     saved = await save_media(file, "posts")
     media = Media(
         post_id=post_id, file=saved.path, alt_text=alt_text, kind=saved.kind, mime=saved.mime,
-        size=saved.size, original_name=saved.original_name,
+        size=saved.size, original_name=saved.original_name, autoplay=looks_like_sticker(saved),
     )
     session.add(media)
+    await session.commit()
+    return media
+
+
+STICKER_MAX_BYTES = 2 * 1024 * 1024
+
+
+def looks_like_sticker(saved) -> bool:
+    """Kichik .webm (masalan Telegram video-stikeri) yuklanganda avto-ijro o'zi yoqiladi; admin o'chira oladi."""
+    return saved.kind == "video" and saved.mime == "video/webm" and saved.size <= STICKER_MAX_BYTES
+
+
+@router.patch("/media/{media_id}/", response_model=schemas.MediaOut)
+async def admin_update_media(media_id: int, payload: schemas.MediaUpdate, session: SessionDep):
+    """Hozircha faqat avto-ijro: video saytda GIF kabi o'zi o'ynasinmi."""
+    media = await _get_or_404(session, Media, media_id)
+    media.autoplay = payload.autoplay
     await session.commit()
     return media
 

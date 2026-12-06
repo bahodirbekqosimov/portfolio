@@ -412,6 +412,8 @@ export interface ImageBlockOut {
   name?: string | null;
   mime?: string | null;
   size?: number | null;
+  /** A video plays by itself like a GIF (muted, looping). */
+  autoplay?: boolean;
 }
 
 export type PostBlockIn = TextBlockIn | ImageBlockIn;
@@ -447,6 +449,8 @@ export interface MediaOut {
   mime?: string | null;
   size?: number | null;
   name?: string | null;
+  /** A video plays by itself like a GIF (muted, looping). */
+  autoplay?: boolean;
 }
 
 export interface PostAdminListItem {

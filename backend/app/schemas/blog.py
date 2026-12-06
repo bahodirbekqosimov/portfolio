@@ -37,6 +37,7 @@ class MediaBlockOut(BaseModel):
     name: str | None = None
     mime: str | None = None
     size: int | None = None
+    autoplay: bool = Field(False, description="Video GIF kabi o'zi, ovozsiz va takrorlanib o'ynasin.")
 
 
 # Eski nom: rasm bloklari ham shu model.

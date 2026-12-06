@@ -13,6 +13,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -96,6 +97,8 @@ class Media(IdMixin, CreatedAtMixin, Base):
     mime: Mapped[str | None] = mapped_column(String(100))
     size: Mapped[int | None] = mapped_column(Integer)
     original_name: Mapped[str | None] = mapped_column(String(255))
+    # Video saytda GIF kabi o'zi (ovozsiz, takrorlanib) o'ynasinmi. Admin muharrirda yoqiladi.
+    autoplay: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class PostBlock(IdMixin, Base):
