@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ExternalLink, ArrowRight, FolderGit2 } from "lucide-react";
@@ -28,13 +28,10 @@ export default function ProjectsListClient({
     }
   };
 
-  // Filter projects by active skill
-  const filteredProjects = useMemo(() => {
-    if (!activeSkill) return initialProjects;
-    return initialProjects.filter((p) =>
-      p.skills?.some((s) => s.name.toLowerCase() === activeSkill.toLowerCase())
-    );
-  }, [initialProjects, activeSkill]);
+  // Filter projects by active skill (the React Compiler memoizes this by itself)
+  const filteredProjects = activeSkill
+    ? initialProjects.filter((p) => p.skills?.some((s) => s.name.toLowerCase() === activeSkill.toLowerCase()))
+    : initialProjects;
 
   return (
     <div className="space-y-10">

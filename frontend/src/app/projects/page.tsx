@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { FolderGit2 } from "lucide-react";
 import { ProjectOut, HomeOut, SkillOut } from "@/types/api";
 import ProjectsListClient from "./ProjectsListClient";
+import { DEFAULT_OG_IMAGE } from "@/lib/text";
 
 // Rendered on every request, like the home page and the blog: a backend hiccup affects one visit, it is never
 // cached as an empty projects page (and deploys no longer bake in an empty list from build time).
@@ -20,6 +21,7 @@ export const metadata: Metadata = {
     description:
       "Explore open-source projects, high-performance backends, microservices, and web platforms developed by Bahodirbek.",
     url: "https://bahodirbek.uz/projects",
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 

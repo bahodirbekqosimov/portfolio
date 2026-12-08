@@ -1,24 +1,18 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Link from "next/link";
 import {
   FolderGit2,
   Plus,
   Trash2,
   Edit2,
-  CheckCircle,
-  XCircle,
   ExternalLink,
   Upload,
   X,
   Save,
-  Check,
-  Tag,
-  ArrowUpDown,
 } from "lucide-react";
-import { api } from "@/lib/api";
-import { ProjectAdminOut, SkillOut, UploadOut } from "@/types/api";
+import { api, errorMessage } from "@/lib/api";
+import { HomeOut, ProjectAdminOut, SkillOut, UploadOut } from "@/types/api";
 import { confirmDialog, notify } from "@/lib/dialog";
 
 export default function AdminProjectsPage() {
@@ -48,7 +42,7 @@ export default function AdminProjectsPage() {
     try {
       const [projectsData, homeData] = await Promise.all([
         api.get<ProjectAdminOut[]>("/api/v1/admin/projects/"),
-        api.get<any>("/api/v1/home/"),
+        api.get<HomeOut>("/api/v1/home/"),
       ]);
       setProjects(projectsData);
       setSkills(homeData.skills || []);
@@ -60,6 +54,8 @@ export default function AdminProjectsPage() {
   };
 
   useEffect(() => {
+    // Loads from the API when the page opens; state is set by the loader (API data, not derived state).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchProjectsAndSkills();
   }, []);
 
@@ -99,8 +95,8 @@ export default function AdminProjectsPage() {
       formData.append("file", file);
       const res = await api.post<UploadOut>("/api/v1/admin/uploads/", formData);
       setImage(res.url);
-    } catch (err: any) {
-      notify(err.message || "Failed to upload image");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to upload image");
     } finally {
       setUploadingImage(false);
     }
@@ -131,8 +127,8 @@ export default function AdminProjectsPage() {
 
       setModalOpen(false);
       await fetchProjectsAndSkills();
-    } catch (err: any) {
-      notify(err.message || "Failed to save project");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to save project");
     } finally {
       setSubmitting(false);
     }
@@ -143,8 +139,8 @@ export default function AdminProjectsPage() {
     try {
       await api.delete(`/api/v1/admin/projects/${id}/`);
       await fetchProjectsAndSkills();
-    } catch (err: any) {
-      notify(err.message || "Failed to delete project");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete project");
     }
   };
 

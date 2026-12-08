@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { KeyRound, Mail, AlertCircle, ArrowRight, ArrowLeft } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
@@ -22,8 +22,8 @@ export default function ForgotPasswordPage() {
         email: email.trim().toLowerCase(),
       });
       router.push(`/auth/reset-password?email=${encodeURIComponent(email.trim().toLowerCase())}`);
-    } catch (err: any) {
-      setError(err.message || "Failed to initiate password reset.");
+    } catch (err) {
+      setError(errorMessage(err) || "Failed to initiate password reset.");
     } finally {
       setLoading(false);
     }
@@ -59,6 +59,7 @@ export default function ForgotPasswordPage() {
             <div className="relative">
               <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
               <input
+                aria-label="Email address"
                 type="email"
                 required
                 value={email}

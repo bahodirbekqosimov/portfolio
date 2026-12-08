@@ -4,7 +4,7 @@ import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, KeyRound, AlertCircle, ArrowRight, Check } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -38,8 +38,8 @@ function ResetPasswordForm() {
       setTimeout(() => {
         router.push("/auth/login");
       }, 2500);
-    } catch (err: any) {
-      setError(err.message || "Password reset failed. Please verify your code and email.");
+    } catch (err) {
+      setError(errorMessage(err) || "Password reset failed. Please verify your code and email.");
     } finally {
       setLoading(false);
     }

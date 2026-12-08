@@ -81,7 +81,7 @@ async def test_detail_keeps_text_and_images_in_order(client, admin_headers, make
 
     detail = (await client.get(f"{API}/blog_posts/{post['slug']}/")).json()
     assert [block["type"] for block in detail["content"]] == ["text", "image", "text", "image", "image", "text"]
-    assert detail["content"][1]["url"].endswith(".png") and "/media/posts/" in detail["content"][1]["url"]
+    assert detail["content"][1]["url"].endswith((".png", ".webp")) and "/media/posts/" in detail["content"][1]["url"]
     assert detail["views_count"] == 1
     assert (await client.get(f"{API}/blog_posts/{post['slug']}/")).json()["views_count"] == 2
 
@@ -435,3 +435,30 @@ async def test_video_autoplay_switch(client, admin_headers, make_post):
     detail = (await client.get(f"{API}/blog_posts/{post['slug']}/")).json()
     assert [block["autoplay"] for block in detail["content"]] == [False, True]
     assert (await client.patch(f"{API}/admin/media/999/", json={"autoplay": True}, headers=admin_headers)).status_code == 404
+
+
+async def test_png_is_stored_as_lossless_webp_with_the_same_pixels(client, admin_headers):
+    import io
+
+    from PIL import Image
+
+    from app.core.config import settings
+
+    # a real-looking picture: gradient + shapes, alpha channel
+    image = Image.new("RGBA", (300, 200))
+    image.putdata([(x % 256, y % 256, (x * y) % 256, 255 if x > 20 else 120) for y in range(200) for x in range(300)])
+    raw = io.BytesIO()
+    image.save(raw, "PNG")
+    response = await client.post(
+        f"{API}/admin/uploads/", files={"file": ("pic.png", raw.getvalue(), "image/png")}, headers=admin_headers
+    )
+    assert response.status_code == 201, response.text
+    path = response.json()["path"]
+    stored = settings.media_dir / path
+    if path.endswith(".webp"):
+        with Image.open(stored) as saved:
+            assert saved.size == (300, 200)
+            assert saved.convert("RGBA").tobytes() == image.tobytes()  # lossless: every pixel the same
+        assert stored.stat().st_size < len(raw.getvalue())
+    else:  # webp was not smaller: the original png is kept
+        assert path.endswith(".png") and stored.read_bytes() == raw.getvalue()

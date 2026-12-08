@@ -2,9 +2,10 @@ import React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowLeft, ExternalLink, FolderGit2, Calendar, Tag, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ExternalLink, FolderGit2, Tag } from "lucide-react";
 import { ProjectOut } from "@/types/api";
 import { getProjectSlug, parseProjectIdFromSlug } from "@/lib/slug";
+import { DEFAULT_OG_IMAGE } from "@/lib/text";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -70,14 +71,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: `${project.title} | bahodirbek.uz`,
       description,
       url: canonicalUrl,
-      images: project.image ? [{ url: project.image, alt: project.title }] : [],
+      images: project.image ? [{ url: project.image, alt: project.title }] : [DEFAULT_OG_IMAGE],
       type: "article",
     },
     twitter: {
       card: "summary_large_image",
       title: `${project.title} | bahodirbek.uz`,
       description,
-      images: project.image ? [project.image] : [],
+      images: project.image ? [project.image] : [DEFAULT_OG_IMAGE.url],
     },
   };
 }

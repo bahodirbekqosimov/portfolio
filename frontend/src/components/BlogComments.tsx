@@ -10,13 +10,10 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
-  User,
-  Check,
-  X,
   Flag,
 } from "lucide-react";
-import { CommentOut, CommentReply, Page } from "@/types/api";
-import { api } from "@/lib/api";
+import { CommentOut, Page } from "@/types/api";
+import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { EmojiInput, EmojiPickerButton, EmojiText, type EmojiInputHandle } from "@/components/EmojiText";
 import LoginPromptModal from "@/components/LoginPromptModal";
@@ -83,6 +80,8 @@ export default function BlogComments({ slug, initialCommentsCount }: BlogComment
 
   useEffect(() => {
     if (isExpanded) {
+      // Loads from the API when the page opens; state is set by the loader (API data, not derived state).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       loadComments();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -131,8 +130,8 @@ export default function BlogComments({ slug, initialCommentsCount }: BlogComment
       });
       setNewCommentText("");
       await loadComments();
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to post comment");
+    } catch (err) {
+      setErrorMsg(errorMessage(err) || "Failed to post comment");
     } finally {
       setSubmitting(false);
     }
@@ -156,8 +155,8 @@ export default function BlogComments({ slug, initialCommentsCount }: BlogComment
       setReplyText("");
       setReplyingToId(null);
       await loadComments();
-    } catch (err: any) {
-      notify(err.message || "Failed to reply");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to reply");
     } finally {
       setSubmitting(false);
     }
@@ -173,8 +172,8 @@ export default function BlogComments({ slug, initialCommentsCount }: BlogComment
       setEditingId(null);
       setEditText("");
       await loadComments();
-    } catch (err: any) {
-      notify(err.message || "Failed to update comment");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to update comment");
     }
   };
 
@@ -184,8 +183,8 @@ export default function BlogComments({ slug, initialCommentsCount }: BlogComment
     try {
       await api.delete(`/api/v1/comments/${commentId}/`);
       await loadComments();
-    } catch (err: any) {
-      notify(err.message || "Failed to delete comment");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete comment");
     }
   };
 
@@ -207,8 +206,8 @@ export default function BlogComments({ slug, initialCommentsCount }: BlogComment
       setComplaintTargetId(null);
       setComplaintReason("");
       await loadComments();
-    } catch (err: any) {
-      notify(err.message || "Failed to submit report");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to submit report");
     } finally {
       setComplaintSubmitting(false);
     }

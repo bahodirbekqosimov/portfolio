@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useEffectEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -83,12 +83,9 @@ export default function BlogListClient({
     }
   };
 
-  // Sync bookmarks from backend when authenticated
+  // Sync bookmarks from backend when authenticated (signed out: none are shown, see `isBookmarked` below)
   useEffect(() => {
-    if (!isAuthenticated) {
-      setBookmarkedSlugs(new Set());
-      return;
-    }
+    if (!isAuthenticated) return;
     const loadUserBookmarks = async () => {
       try {
         const bData = await api.get<Page<PostListItem>>("/api/v1/users/me/bookmarks/?size=50");
@@ -103,21 +100,27 @@ export default function BlogListClient({
     loadUserBookmarks();
   }, [isAuthenticated]);
 
-  // Always fetch fresh data on mount when navigating to /blog
-  useEffect(() => {
-    fetchPosts(page, search, selectedTags, dateFrom, dateTo, true);
-  }, []);
+  // Quietly refresh the list with the current filters (no spinner, URL untouched).
+  const refreshQuietly = useEffectEvent(() => {
+    if (!showLoginModal) fetchPosts(page, search, selectedTags, dateFrom, dateTo, true);
+  });
 
-  // Silent live polling every 5 seconds without user noticing (silent = true)
+  // Fresh data when /blog opens, then once a minute while the tab is visible and whenever it comes back into
+  // view (it used to ask every 5 seconds, also from tabs in the background).
   useEffect(() => {
+    // Loads from the API; state changes only when it answers (quiet mode sets no spinner).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refreshQuietly();
     const interval = setInterval(() => {
-      if (!showLoginModal) {
-        fetchPosts(page, search, selectedTags, dateFrom, dateTo, true);
-      }
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [page, search, selectedTags, dateFrom, dateTo, showLoginModal]);
+      if (document.visibilityState === "visible") refreshQuietly();
+    }, 60_000);
+    const onVisible = () => document.visibilityState === "visible" && refreshQuietly();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,6 +234,7 @@ export default function BlogListClient({
         <form onSubmit={handleSearchSubmit} className="relative flex items-center">
           <Search className="w-4 h-4 absolute left-3.5 text-[var(--text-muted)] pointer-events-none" />
           <input
+            aria-label="Search posts"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -281,6 +285,7 @@ export default function BlogListClient({
               Dates:
             </span>
             <input
+              aria-label="Published from"
               type="date"
               value={dateFrom}
               onChange={(e) => handleDateChange(e.target.value, dateTo)}
@@ -289,6 +294,7 @@ export default function BlogListClient({
             />
             <span>to</span>
             <input
+              aria-label="Published until"
               type="date"
               value={dateTo}
               onChange={(e) => handleDateChange(dateFrom, e.target.value)}
@@ -317,7 +323,7 @@ export default function BlogListClient({
           </div>
         ) : postsPage.items.length > 0 ? (
           postsPage.items.map((post) => {
-            const isBookmarked = bookmarkedSlugs.has(post.slug);
+            const isBookmarked = isAuthenticated && bookmarkedSlugs.has(post.slug);
             return (
               <article
                 key={post.slug}

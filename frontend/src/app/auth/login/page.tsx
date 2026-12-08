@@ -3,8 +3,9 @@
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LogIn, User, Lock, AlertCircle, ArrowRight, Eye, EyeOff, ShieldAlert } from "lucide-react";
+import { LogIn, User, Lock, AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { errorMessage, ApiError } from "@/lib/api";
 
 function LoginForm() {
   const router = useRouter();
@@ -45,13 +46,13 @@ function LoginForm() {
       } else {
         router.push(redirect);
       }
-    } catch (err: any) {
-      const msg = err.message || "Invalid email or password.";
+    } catch (err) {
+      const msg = errorMessage(err) || "Invalid email or password.";
       setError(msg);
 
       // Check if user is not verified
       // 403 ban uchun ham qaytadi, shuning uchun faqat "tasdiqlanmagan" xabariga qaraymiz.
-      if (err.status === 403 && msg.toLowerCase().includes("not verified")) {
+      if (err instanceof ApiError && err.status === 403 && msg.toLowerCase().includes("not verified")) {
         setUnverifiedEmail(emailToSubmit);
       }
     } finally {
@@ -102,6 +103,7 @@ function LoginForm() {
           <div className="relative">
             <User className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Email address"
               type="email"
               autoComplete="email"
               required
@@ -128,6 +130,7 @@ function LoginForm() {
           <div className="relative">
             <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required

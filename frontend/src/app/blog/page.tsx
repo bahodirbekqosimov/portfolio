@@ -4,29 +4,31 @@ import { BookOpen } from "lucide-react";
 import BlogSubNav from "@/components/BlogSubNav";
 import BlogListClient from "./BlogListClient";
 import { Page, PostListItem, TagWithCount } from "@/types/api";
+import { DEFAULT_OG_IMAGE } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: "Engineering Blog & Articles",
+  title: "Bahodirbek's Blog",
   description:
-    "Technical articles, backend deep-dives, architectural case studies, Python, and system design insights by Bahodirbek.",
+    "Bahodirbek's personal blog: stories, thoughts and moments from life.",
   alternates: {
     canonical: "https://bahodirbek.uz/blog",
   },
   openGraph: {
-    title: "Engineering Blog & Articles | bahodirbek.uz",
+    title: "Bahodirbek's Blog | bahodirbek.uz",
     description:
-      "Technical articles, backend deep-dives, architectural case studies, Python, and system design insights by Bahodirbek.",
+      "Bahodirbek's personal blog: stories, thoughts and moments from life.",
     url: "https://bahodirbek.uz/blog",
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Engineering Blog & Articles | bahodirbek.uz",
+    title: "Bahodirbek's Blog | bahodirbek.uz",
     description:
-      "Technical articles, backend deep-dives, architectural case studies, Python, and system design insights by Bahodirbek.",
+      "Bahodirbek's personal blog: stories, thoughts and moments from life.",
   },
 };
 
@@ -63,8 +65,8 @@ export default async function BlogPage() {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Blog",
-    name: "Bahodirbek Tech Blog",
-    description: "In-depth technical guides, software architecture, and developer insights.",
+    name: "Bahodirbek's Blog",
+    description: "Bahodirbek's personal blog: stories, thoughts and moments from life.",
     url: "https://bahodirbek.uz/blog",
     author: {
       "@type": "Person",
@@ -94,7 +96,7 @@ export default async function BlogPage() {
             Publications
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-[var(--text-main)] tracking-tight">
-            Developer Blog
+            Bahodirbek&apos;s Blog
           </h1>
         </div>
 

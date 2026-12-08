@@ -13,7 +13,13 @@ import {
   FileDown,
 } from "lucide-react";
 import { HomeOut } from "@/types/api";
+import type { Metadata } from "next";
 import { parseContactData } from "@/lib/contact";
+
+// The main address of the home page (search engines; www.bahodirbek.uz redirects here too).
+export const metadata: Metadata = {
+  alternates: { canonical: "https://bahodirbek.uz" },
+};
 
 // Fetch home data on server
 async function getHomeData(): Promise<HomeOut> {
@@ -67,7 +73,7 @@ export default async function HomePage() {
     "@type": "Person",
     name: name,
     url: "https://bahodirbek.uz",
-    image: portraitUrl || "https://bahodirbek.uz/avatar-placeholder.png",
+    image: portraitUrl || "https://bahodirbek.uz/icon.png",
     ...(bioText ? { description: bioText } : {}),
     jobTitle: headline || "Software Engineer",
     sameAs: data.contacts

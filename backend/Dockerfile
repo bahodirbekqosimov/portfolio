@@ -7,8 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.txt constraints.txt ./
+RUN pip install -r requirements.txt -c constraints.txt
 
 # Serverda IPv6 yo'nalishi bor, lekin IPv6 internet ishlamaydi. Konteyner host tarmog'ida
 # ishlagani uchun glibc'ga IPv4 manzillarni birinchi sinashni aytamiz (SMTP uchun muhim).

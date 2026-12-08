@@ -16,7 +16,7 @@ import {
   AlertTriangle,
   FileDown,
 } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { BioIn, BioOut, ProfileImageOut } from "@/types/api";
 import { confirmDialog } from "@/lib/dialog";
 
@@ -79,7 +79,7 @@ export default function AdminProfilePage() {
       setBioDraft(bioData?.content ?? "");
       setHeadlineDraft(bioData?.headline ?? "");
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Failed to load profile data.");
+      setLoadError(err instanceof Error ? errorMessage(err) : "Failed to load profile data.");
     } finally {
       setLoading(false);
     }
@@ -125,7 +125,7 @@ export default function AdminProfilePage() {
     } catch (err) {
       // Another tab may have created or removed the image in the meantime: resync.
       if (err instanceof ApiError && (err.status === 409 || err.status === 404)) await fetchAll();
-      setImageNotice({ kind: "error", text: err instanceof Error ? err.message : "Upload failed." });
+      setImageNotice({ kind: "error", text: err instanceof Error ? errorMessage(err) : "Upload failed." });
     } finally {
       setImageBusy(false);
     }
@@ -143,7 +143,7 @@ export default function AdminProfilePage() {
       if (err instanceof ApiError && err.status === 404) {
         setImage(null);
       }
-      setImageNotice({ kind: "error", text: err instanceof Error ? err.message : "Delete failed." });
+      setImageNotice({ kind: "error", text: err instanceof Error ? errorMessage(err) : "Delete failed." });
     } finally {
       setImageBusy(false);
     }
@@ -175,7 +175,7 @@ export default function AdminProfilePage() {
         const fresh = await loadOrNull<BioOut>("/api/v1/admin/bio/").catch(() => null);
         setBio(fresh);
       }
-      setBioNotice({ kind: "error", text: err instanceof Error ? err.message : "Failed to save bio." });
+      setBioNotice({ kind: "error", text: err instanceof Error ? errorMessage(err) : "Failed to save bio." });
     } finally {
       setBioBusy(false);
     }
@@ -195,7 +195,7 @@ export default function AdminProfilePage() {
       if (err instanceof ApiError && err.status === 404) {
         setBio(null);
       }
-      setBioNotice({ kind: "error", text: err instanceof Error ? err.message : "Failed to delete bio." });
+      setBioNotice({ kind: "error", text: err instanceof Error ? errorMessage(err) : "Failed to delete bio." });
     } finally {
       setBioBusy(false);
     }

@@ -7,17 +7,22 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import LoginPromptModal from "@/components/LoginPromptModal";
 import { EmojiGrid } from "@/components/EmojiGrid";
+import { useSiteEmojis } from "@/components/EmojiText";
+
+/** The picker's grid; the full emoji list (~1700) is loaded only when the picker is first opened. */
+function ReactionPicker({ selectedId, onPick }: { selectedId: number | null; onPick: (emoji: EmojiOut) => void }) {
+  const emojis = useSiteEmojis();
+  return <EmojiGrid large emojis={emojis} selectedId={selectedId} onPick={onPick} />;
+}
 
 interface BlogReactionsProps {
   slug: string;
   initialReactions: ReactionSummary[];
-  availableEmojis: EmojiOut[];
 }
 
 export default function BlogReactions({
   slug,
   initialReactions,
-  availableEmojis,
 }: BlogReactionsProps) {
   const { isAuthenticated } = useAuth();
   const [reactions, setReactions] = useState<ReactionSummary[]>(initialReactions);
@@ -112,12 +117,7 @@ export default function BlogReactions({
               className="absolute left-0 bottom-full mb-2 w-[min(24rem,calc(100vw-2rem))] p-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl z-40 animate-in fade-in zoom-in-95"
               onKeyDown={(e) => e.key === "Escape" && closePicker()}
             >
-              <EmojiGrid
-                large
-                emojis={availableEmojis}
-                selectedId={myEmojiId}
-                onPick={(emoji) => handleToggleReaction(emoji.id)}
-              />
+              <ReactionPicker selectedId={myEmojiId} onPick={(emoji) => handleToggleReaction(emoji.id)} />
             </div>
           </>
         )}

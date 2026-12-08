@@ -9,11 +9,8 @@ import {
   RotateCcw,
   Search,
   ExternalLink,
-  CheckCircle,
-  XCircle,
-  User,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { Page, CommentAdminOut } from "@/types/api";
 import { confirmDialog, notify } from "@/lib/dialog";
 
@@ -50,6 +47,8 @@ export default function AdminCommentsPage() {
   };
 
   useEffect(() => {
+    // Loads from the API when the page opens; state is set by the loader (API data, not derived state).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchComments(1, filterComplained);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterComplained, filterDeleted]);
@@ -64,8 +63,8 @@ export default function AdminCommentsPage() {
     try {
       await api.post(`/api/v1/admin/comments/${commentId}/restore/`);
       await fetchComments(page, filterComplained);
-    } catch (err: any) {
-      notify(err.message || "Failed to restore comment");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to restore comment");
     }
   };
 
@@ -75,8 +74,8 @@ export default function AdminCommentsPage() {
     try {
       await api.delete(`/api/v1/comments/${commentId}/`);
       await fetchComments(page, filterComplained);
-    } catch (err: any) {
-      notify(err.message || "Failed to delete comment");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete comment");
     }
   };
 

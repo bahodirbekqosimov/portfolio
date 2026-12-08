@@ -47,7 +47,7 @@ async def test_profile_image_lifecycle(client, admin_headers):
     first_url = created.json()["url"]
     assert "/media/profile/" in first_url
     served = await client.get(urlsplit(first_url).path)
-    assert served.status_code == 200 and served.headers["content-type"] == "image/png"
+    assert served.status_code == 200 and served.headers["content-type"] in ("image/png", "image/webp")  # PNG is stored as lossless WebP when smaller
 
     again = await client.post(f"{API}/admin/profile/image/", files=_upload(), headers=admin_headers)
     assert again.status_code == 409

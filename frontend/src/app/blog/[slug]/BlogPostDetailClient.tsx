@@ -22,16 +22,15 @@ export default function BlogPostDetailClient({
   availableEmojis,
 }: BlogPostDetailClientProps) {
   const { isAuthenticated } = useAuth();
-  const [isBookmarked, setIsBookmarked] = useState(post.is_bookmarked);
+  const [savedBookmark, setIsBookmarked] = useState(post.is_bookmarked);
+  // Signed out: nothing is bookmarked (no state reset needed when the reader signs out).
+  const isBookmarked = isAuthenticated && savedBookmark;
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Sync bookmark status when authenticated
   useEffect(() => {
-    if (!isAuthenticated) {
-      setIsBookmarked(false);
-      return;
-    }
+    if (!isAuthenticated) return;
     const checkBookmark = async () => {
       try {
         const bData = await api.get<Page<PostListItem>>("/api/v1/users/me/bookmarks/?size=50");
@@ -39,7 +38,7 @@ export default function BlogPostDetailClient({
           const bookmarked = bData.items.some((item) => item.slug === post.slug);
           setIsBookmarked(bookmarked);
         }
-      } catch (err) {
+      } catch {
         // ignore
       }
     };
@@ -240,7 +239,6 @@ export default function BlogPostDetailClient({
         <BlogReactions
           slug={post.slug}
           initialReactions={post.reactions || []}
-          availableEmojis={availableEmojis}
         />
       </div>
 

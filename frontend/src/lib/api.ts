@@ -9,11 +9,20 @@ const getBaseUrl = (): string => {
   return ""; // Browser uses Next.js rewrites
 };
 
+/** Pydantic's validation error item ({"loc": [...], "msg": "..."}). */
+type ValidationIssue = { loc?: unknown[]; msg?: string };
+type ErrorBody = { detail?: string | ValidationIssue[]; message?: string } | null;
+
+/** The message of a caught error ("" when it is not an Error), for `errorMessage(err) || "fallback"`. */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : "";
+}
+
 export class ApiError extends Error {
   status: number;
-  data: any;
+  data: unknown;
 
-  constructor(status: number, message: string, data?: any) {
+  constructor(status: number, message: string, data?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -54,7 +63,7 @@ const addRefreshSubscriber = (cb: (token: string | null) => void) => {
   refreshSubscribers.push(cb);
 };
 
-export async function apiFetch<T = any>(
+export async function apiFetch<T = unknown>(
   endpoint: string,
   options: RequestInit = {},
   retry = true
@@ -111,7 +120,7 @@ export async function apiFetch<T = any>(
           clearStoredTokens();
           onRefreshed(null);
         }
-      } catch (err) {
+      } catch {
         isRefreshing = false;
         clearStoredTokens();
         onRefreshed(null);
@@ -136,15 +145,15 @@ export async function apiFetch<T = any>(
   }
 
   if (!response.ok) {
-    let errorDetail = "Xatolik yuz berdi.";
-    let errorData: any = null;
+    let errorDetail = "Something went wrong. Please try again.";
+    let errorData: ErrorBody = null;
     try {
-      errorData = await response.json();
-      if (typeof errorData.detail === "string") {
+      errorData = (await response.json()) as ErrorBody;
+      if (typeof errorData?.detail === "string") {
         errorDetail = errorData.detail;
-      } else if (Array.isArray(errorData.detail)) {
-        const messages = errorData.detail.map((d: any) => {
-          const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "";
+      } else if (Array.isArray(errorData?.detail)) {
+        const messages = errorData.detail.map((d: ValidationIssue) => {
+          const field = Array.isArray(d.loc) ? String(d.loc[d.loc.length - 1]) : "";
           const msg = d.msg || JSON.stringify(d);
           if (field === "email") return "Please enter a valid email address.";
           if (field === "password") return "Password must be at least 8 characters long.";
@@ -153,7 +162,7 @@ export async function apiFetch<T = any>(
           return field ? `${field}: ${msg}` : msg;
         });
         errorDetail = messages.join(". ");
-      } else if (errorData.message) {
+      } else if (errorData?.message) {
         errorDetail = errorData.message;
       }
     } catch {
@@ -183,10 +192,10 @@ export async function apiFetch<T = any>(
 }
 
 export const api = {
-  get: <T = any>(endpoint: string, options?: RequestInit) =>
+  get: <T = unknown>(endpoint: string, options?: RequestInit) =>
     apiFetch<T>(endpoint, { method: "GET", ...options }),
 
-  post: <T = any>(endpoint: string, body?: any, options?: RequestInit) => {
+  post: <T = unknown>(endpoint: string, body?: unknown, options?: RequestInit) => {
     const isFormData = body instanceof FormData;
     return apiFetch<T>(endpoint, {
       method: "POST",
@@ -195,7 +204,7 @@ export const api = {
     });
   },
 
-  patch: <T = any>(endpoint: string, body?: any, options?: RequestInit) => {
+  patch: <T = unknown>(endpoint: string, body?: unknown, options?: RequestInit) => {
     const isFormData = body instanceof FormData;
     return apiFetch<T>(endpoint, {
       method: "PATCH",
@@ -204,7 +213,7 @@ export const api = {
     });
   },
 
-  put: <T = any>(endpoint: string, body?: any, options?: RequestInit) => {
+  put: <T = unknown>(endpoint: string, body?: unknown, options?: RequestInit) => {
     const isFormData = body instanceof FormData;
     return apiFetch<T>(endpoint, {
       method: "PUT",
@@ -213,6 +222,6 @@ export const api = {
     });
   },
 
-  delete: <T = any>(endpoint: string, options?: RequestInit) =>
+  delete: <T = unknown>(endpoint: string, options?: RequestInit) =>
     apiFetch<T>(endpoint, { method: "DELETE", ...options }),
 };

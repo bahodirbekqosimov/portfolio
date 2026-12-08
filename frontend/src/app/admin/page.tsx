@@ -10,10 +10,8 @@ import {
   Users,
   Plus,
   ArrowRight,
-  TrendingUp,
   AlertTriangle,
   CheckCircle2,
-  Clock,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import {

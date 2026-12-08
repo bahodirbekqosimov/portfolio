@@ -3,27 +3,22 @@
 import React, { useState, useEffect } from "react";
 import {
   Briefcase,
-  GraduationCap,
   Mail,
-  Sparkles,
   Plus,
   Trash2,
   Edit2,
-  Save,
   X,
-  Upload,
   Code,
   ExternalLink,
   Eye,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { parseContactData } from "@/lib/contact";
 import {
   WorkExperienceAdminOut,
   EducationAdminOut,
   ContactAdminOut,
   SkillAdminOut,
-  UploadOut,
 } from "@/types/api";
 import { confirmDialog, notify } from "@/lib/dialog";
 
@@ -31,7 +26,6 @@ type Tab = "experience" | "education" | "contacts" | "skills";
 
 export default function AdminResumePage() {
   const [activeTab, setActiveTab] = useState<Tab>("experience");
-  const [loading, setLoading] = useState(true);
 
   // Data
   const [experiences, setExperiences] = useState<WorkExperienceAdminOut[]>([]);
@@ -77,7 +71,6 @@ export default function AdminResumePage() {
   const [skillOrder, setSkillOrder] = useState(0);
 
   const fetchAll = async () => {
-    setLoading(true);
     try {
       const [expData, eduData, conData, skiData] = await Promise.all([
         api.get<WorkExperienceAdminOut[]>("/api/v1/admin/work_experience/"),
@@ -91,12 +84,12 @@ export default function AdminResumePage() {
       setSkills(skiData);
     } catch (err) {
       console.error("Failed to load resume data:", err);
-    } finally {
-      setLoading(false);
     }
   };
 
   useEffect(() => {
+    // Loads from the API when the page opens; state is set by the loader (API data, not derived state).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchAll();
   }, []);
 
@@ -119,8 +112,8 @@ export default function AdminResumePage() {
       }
       setExpModal(false);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to save work experience");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to save work experience");
     }
   };
 
@@ -129,8 +122,8 @@ export default function AdminResumePage() {
     try {
       await api.delete(`/api/v1/admin/work_experience/${id}/`);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to delete");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete");
     }
   };
 
@@ -153,8 +146,8 @@ export default function AdminResumePage() {
       }
       setEduModal(false);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to save education");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to save education");
     }
   };
 
@@ -163,8 +156,8 @@ export default function AdminResumePage() {
     try {
       await api.delete(`/api/v1/admin/education/${id}/`);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to delete");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete");
     }
   };
 
@@ -185,8 +178,8 @@ export default function AdminResumePage() {
       }
       setContactModal(false);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to save contact");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to save contact");
     }
   };
 
@@ -195,8 +188,8 @@ export default function AdminResumePage() {
     try {
       await api.delete(`/api/v1/admin/contacts/${id}/`);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to delete");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete");
     }
   };
 
@@ -239,8 +232,8 @@ export default function AdminResumePage() {
       }
       setSkillModal(false);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to save skill");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to save skill");
     }
   };
 
@@ -249,8 +242,8 @@ export default function AdminResumePage() {
     try {
       await api.delete(`/api/v1/admin/skills/${id}/`);
       await fetchAll();
-    } catch (err: any) {
-      notify(err.message || "Failed to delete");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete");
     }
   };
 

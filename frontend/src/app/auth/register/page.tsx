@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { UserPlus, User, Mail, Lock, AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { setPendingVerification } from "@/lib/pendingVerification";
+import { errorMessage, ApiError } from "@/lib/api";
 
 function RegisterForm() {
   const router = useRouter();
@@ -63,11 +64,11 @@ function RegisterForm() {
           redirect
         )}`
       );
-    } catch (err: any) {
-      const msg = err.message || "An error occurred during registration.";
+    } catch (err) {
+      const msg = errorMessage(err) || "An error occurred during registration.";
       setError(msg);
 
-      if (err.status === 409 || msg.includes("already")) {
+      if ((err instanceof ApiError && err.status === 409) || msg.includes("already")) {
         setIsExistingAccount(true);
       }
     } finally {
@@ -118,6 +119,7 @@ function RegisterForm() {
           <div className="relative">
             <User className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Full name"
               type="text"
               required
               value={name}
@@ -135,6 +137,7 @@ function RegisterForm() {
           <div className="relative">
             <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Email address"
               type="email"
               required
               value={email}
@@ -157,6 +160,7 @@ function RegisterForm() {
           <div className="relative">
             <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Password"
               type={showPassword ? "text" : "password"}
               required
               minLength={8}

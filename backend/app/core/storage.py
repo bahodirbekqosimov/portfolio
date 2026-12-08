@@ -37,6 +37,21 @@ def _detect_extension(data: bytes) -> str:
     return extension
 
 
+def _png_to_webp(data: bytes) -> bytes | None:
+    """PNG -> WebP lossless: piksel ham, o'lcham ham aynan o'sha (sifat yo'qolmaydi), fayl odatda 25-40% kichik.
+    Animatsiyali PNG yoki natija kichraymasa None: asl fayl saqlanadi."""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if getattr(image, "is_animated", False):
+                return None
+            out = io.BytesIO()
+            image.save(out, "WEBP", lossless=True, quality=80, method=4, exact=True)
+    except Exception:
+        return None
+    converted = out.getvalue()
+    return converted if len(converted) < len(data) * 0.9 else None
+
+
 def _write(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -52,6 +67,10 @@ async def save_image(file: UploadFile, folder: str) -> str:
             f"The image must be smaller than {settings.max_upload_mb} MB.",
         )
     extension = await run_in_threadpool(_detect_extension, data)
+    if extension == "png":
+        converted = await run_in_threadpool(_png_to_webp, data)
+        if converted is not None:
+            data, extension = converted, "webp"
     relative = f"{folder}/{uuid.uuid4().hex}.{extension}"
     await run_in_threadpool(_write, settings.media_dir / relative, data)
     return relative

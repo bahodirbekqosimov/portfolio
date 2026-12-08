@@ -41,6 +41,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Loads from the API when the page opens; state is set by the loader (API data, not derived state).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchProfile();
 
     const handleLogout = () => {

@@ -16,7 +16,7 @@ async def test_home_returns_admin_avatar_and_only_home_projects(client, admin_he
     assert avatar.status_code == 200, avatar.text
     served = await client.get(urlsplit(avatar.json()["avatar"]).path)
     assert served.status_code == 200
-    assert served.headers["content-type"] == "image/png"
+    assert served.headers["content-type"] in ("image/png", "image/webp")  # PNG may be stored as lossless WebP
 
     skill = await client.post(f"{API}/admin/skills/", json={"name": "Python", "show_home": True}, headers=admin_headers)
     skill_id = skill.json()["id"]

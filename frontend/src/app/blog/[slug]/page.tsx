@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import BlogSubNav from "@/components/BlogSubNav";
 import BlogPostDetailClient from "./BlogPostDetailClient";
 import { PostDetail, EmojiOut } from "@/types/api";
+import { DEFAULT_OG_IMAGE, emojiIdsIn, excerpt } from "@/lib/text";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -33,7 +34,13 @@ const getPostData = cache(async function getPostData(slug: string): Promise<{
     }
 
     const post: PostDetail = await postRes.json();
-    const emojis: EmojiOut[] = emojisRes.ok ? await emojisRes.json() : [];
+    const all: EmojiOut[] = emojisRes.ok ? await emojisRes.json() : [];
+    // Only the emojis this post's text uses go into the page (the full list of ~1700 made every post
+    // page ~230 KB); the reaction picker loads the full list itself when it is opened.
+    const used = new Set(
+      (post.content || []).flatMap((block) => (block.type === "text" ? emojiIdsIn(block.text) : []))
+    );
+    const emojis = all.filter((emoji) => used.has(emoji.id));
 
     return { post, emojis };
   } catch (err) {
@@ -53,14 +60,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  // Derive description from first text block or fallback
+  // Description from the first text block, as plain text (no :e12: emoji codes or [link](url) markup)
   const firstTextBlock = post.content?.find((b) => b.type === "text") as { text: string } | undefined;
   const description =
-    firstTextBlock?.text?.slice(0, 160).replace(/\s+/g, " ").trim() ||
-    `Read ${post.title} on Bahodirbek's engineering blog.`;
+    excerpt(firstTextBlock?.text || "", 160) || `Read ${post.title} on Bahodirbek's engineering blog.`;
 
   const canonicalUrl = `https://bahodirbek.uz/blog/${post.slug}`;
-  const images = post.image ? [{ url: post.image, alt: post.title }] : [];
+  // Link previews show the cover, else the first picture of the post, else the site's default image.
+  const firstPicture = post.content?.find((b) => b.type === "image") as { url: string } | undefined;
+  const previewImage = post.image || firstPicture?.url;
+  const images = previewImage ? [{ url: previewImage, alt: post.title }] : [DEFAULT_OG_IMAGE];
 
   return {
     title: post.title,
@@ -83,7 +92,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       card: "summary_large_image",
       title: `${post.title} | bahodirbek.uz`,
       description,
-      images: post.image ? [post.image] : [],
+      images: previewImage ? [previewImage] : [DEFAULT_OG_IMAGE.url],
     },
     robots: {
       index: true,
@@ -101,6 +110,10 @@ export default async function BlogPostDetailPage({ params }: PageProps) {
   }
 
   const canonicalUrl = `https://bahodirbek.uz/blog/${post.slug}`;
+  const firstTextBlock = post.content?.find((b) => b.type === "text") as { text: string } | undefined;
+  const description = excerpt(firstTextBlock?.text || "", 160) || undefined;
+  const firstPicture = post.content?.find((b) => b.type === "image") as { url: string } | undefined;
+  const previewImage = post.image || firstPicture?.url;
 
   // Article JSON-LD Structured Data
   const jsonLd = {
@@ -108,7 +121,8 @@ export default async function BlogPostDetailPage({ params }: PageProps) {
     "@type": "BlogPosting",
     headline: post.title,
     url: canonicalUrl,
-    image: post.image || undefined,
+    image: previewImage || "https://bahodirbek.uz/opengraph-image.png",
+    description,
     datePublished: post.published_at,
     dateModified: post.updated_at || post.published_at,
     author: {
@@ -121,7 +135,7 @@ export default async function BlogPostDetailPage({ params }: PageProps) {
       name: "bahodirbek.uz",
       logo: {
         "@type": "ImageObject",
-        url: "https://bahodirbek.uz/logo.png",
+        url: "https://bahodirbek.uz/icon.png",
       },
     },
     keywords: post.tags?.map((t) => t.name).join(", "),

@@ -17,12 +17,14 @@ import {
 import BlogSubNav from "@/components/BlogSubNav";
 import { Switch } from "@/components/Switch";
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 export default function ProfilePage() {
   const { user, isAuthenticated, loading, logout, refreshProfile } = useAuth();
 
-  const [name, setName] = useState(user?.name || "");
+  // What the reader typed; until then the account's name (no effect needed to copy it in when it loads).
+  const [nameDraft, setName] = useState<string | null>(null);
+  const name = nameDraft ?? user?.name ?? "";
   const [updatingName, setUpdatingName] = useState(false);
   const [nameSuccess, setNameSuccess] = useState(false);
   const [nameError, setNameError] = useState("");
@@ -37,7 +39,7 @@ export default function ProfilePage() {
       await api.put("/api/v1/notifications/settings/", { notify_new_posts: on });
       await refreshProfile();
     } catch (err) {
-      setEmailsError(err instanceof Error && err.message ? err.message : "Failed to save the email setting.");
+      setEmailsError(err instanceof Error && errorMessage(err) ? errorMessage(err) : "Failed to save the email setting.");
     } finally {
       setSavingEmails(false);
     }
@@ -45,13 +47,6 @@ export default function ProfilePage() {
 
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState("");
-
-  // Sync name when user loads
-  React.useEffect(() => {
-    if (user?.name) {
-      setName(user.name);
-    }
-  }, [user?.name]);
 
   const handleUpdateName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,8 +61,8 @@ export default function ProfilePage() {
       await refreshProfile();
       setNameSuccess(true);
       setTimeout(() => setNameSuccess(false), 3000);
-    } catch (err: any) {
-      setNameError(err.message || "Failed to update profile name.");
+    } catch (err) {
+      setNameError(errorMessage(err) || "Failed to update profile name.");
     } finally {
       setUpdatingName(false);
     }
@@ -85,8 +80,8 @@ export default function ProfilePage() {
       formData.append("file", file);
       await api.put("/api/v1/users/me/avatar/", formData);
       await refreshProfile();
-    } catch (err: any) {
-      setAvatarError(err.message || "Failed to upload avatar.");
+    } catch (err) {
+      setAvatarError(errorMessage(err) || "Failed to upload avatar.");
     } finally {
       setUploadingAvatar(false);
     }
@@ -167,6 +162,7 @@ export default function ProfilePage() {
                 <Camera className="w-6 h-6 mb-1" />
                 <span className="text-[10px] font-semibold">Change</span>
                 <input
+                  aria-label="Upload a new profile picture"
                   type="file"
                   accept="image/*"
                   onChange={handleAvatarChange}
@@ -241,6 +237,7 @@ export default function ProfilePage() {
                   Full Name
                 </label>
                 <input
+                  aria-label="Full name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -254,6 +251,7 @@ export default function ProfilePage() {
                   Email Address (Fixed)
                 </label>
                 <input
+                  aria-label="Email address"
                   type="email"
                   value={user.email}
                   disabled

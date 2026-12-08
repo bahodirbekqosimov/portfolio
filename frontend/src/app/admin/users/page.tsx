@@ -5,14 +5,10 @@ import {
   Users,
   Shield,
   Ban,
-  CheckCircle,
-  AlertCircle,
   X,
   Search,
-  Calendar,
-  Lock,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { Page, UserAdminOut } from "@/types/api";
 import { confirmDialog, notify } from "@/lib/dialog";
 
@@ -47,6 +43,8 @@ export default function AdminUsersPage() {
   };
 
   useEffect(() => {
+    // Loads from the API when the page opens; state is set by the loader (API data, not derived state).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchUsers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -69,8 +67,8 @@ export default function AdminUsersPage() {
       setBanTargetUser(null);
       setBanReason("");
       await fetchUsers(page);
-    } catch (err: any) {
-      notify(err.message || "Failed to ban user");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to ban user");
     } finally {
       setBanSubmitting(false);
     }
@@ -81,8 +79,8 @@ export default function AdminUsersPage() {
     try {
       await api.post(`/api/v1/admin/users/${user.id}/unban/`);
       await fetchUsers(page);
-    } catch (err: any) {
-      notify(err.message || "Failed to unban user");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to unban user");
     }
   };
 

@@ -14,16 +14,16 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("dark");
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     // Check saved theme or default to dark
     const saved = localStorage.getItem("portfolio_theme") as Theme | null;
     const initialTheme = saved === "light" ? "light" : "dark";
+    // The saved theme exists only in the browser: read once after the page loads (the server renders "dark").
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTheme(initialTheme);
     document.documentElement.classList.toggle("dark", initialTheme === "dark");
     document.documentElement.classList.toggle("light", initialTheme === "light");
-    setMounted(true);
   }, []);
 
   const toggleTheme = () => {
@@ -36,7 +36,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, isDark: theme === "dark" }}>
-      {/* Hide until mounted to prevent hydration flash, but render children */}
       <div className={theme} style={{ minHeight: "100vh" }}>
         {children}
       </div>

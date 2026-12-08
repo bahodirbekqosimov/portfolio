@@ -7,29 +7,23 @@ import {
   Plus,
   Trash2,
   Edit2,
-  Eye,
   ArrowUp,
   ArrowDown,
   Image as ImageIcon,
   Type,
-  Upload,
   Tag as TagIcon,
   X,
   Save,
-  Check,
-  AlertCircle,
-  ChevronRight,
   ExternalLink,
   Languages,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import {
   Page,
   PostAdminListItem,
   PostAdminOut,
   TagWithCount,
   PostBlockIn,
-  PostBlockOut,
   MediaOut,
   MediaKind,
 } from "@/types/api";
@@ -161,6 +155,8 @@ export default function AdminBlogPage() {
   };
 
   useEffect(() => {
+    // Loads from the API when the page opens; state is set by the loader (API data, not derived state).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchPosts();
     fetchTags();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,9 +170,9 @@ export default function AdminBlogPage() {
     setStatusBusy((busy) => new Set(busy).add(post.id));
     try {
       await api.patch(`/api/v1/admin/blog_posts/${post.id}/`, { status: publish ? "published" : "draft" });
-    } catch (err: any) {
+    } catch (err) {
       setStatus(post.status);
-      notify(err.message || "Failed to update status");
+      notify(errorMessage(err) || "Failed to update status");
     } finally {
       setStatusBusy((busy) => {
         const next = new Set(busy);
@@ -192,8 +188,8 @@ export default function AdminBlogPage() {
     try {
       await api.delete(`/api/v1/admin/blog_posts/${postId}/`);
       await fetchPosts(page);
-    } catch (err: any) {
-      notify(err.message || "Failed to delete post");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete post");
     }
   };
 
@@ -219,8 +215,8 @@ export default function AdminBlogPage() {
 
       // Open editor immediately for the created post
       openEditor(created.id);
-    } catch (err: any) {
-      notify(err.message || "Failed to create blog post");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to create blog post");
     } finally {
       setCreateSubmitting(false);
     }
@@ -264,8 +260,8 @@ export default function AdminBlogPage() {
 
       setEditBlocks(blocksWithId);
       setEditorTab("editor");
-    } catch (err: any) {
-      notify(err.message || "Failed to fetch post details");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to fetch post details");
     }
   };
 
@@ -292,7 +288,7 @@ export default function AdminBlogPage() {
       await api.patch(`/api/v1/admin/media/${mediaId}/`, { autoplay: on });
     } catch (err) {
       set(!on);
-      notify(err instanceof Error && err.message ? err.message : "Failed to save auto-play");
+      notify(err instanceof Error && errorMessage(err) ? errorMessage(err) : "Failed to save auto-play");
     }
   };
 
@@ -329,8 +325,8 @@ export default function AdminBlogPage() {
       ]);
 
       setMediaAltText("");
-    } catch (err: any) {
-      notify(err.message || "Failed to upload the file");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to upload the file");
     } finally {
       setUploadingMedia(false);
       e.target.value = "";
@@ -354,11 +350,7 @@ export default function AdminBlogPage() {
   };
 
   const handleUpdateTextBlock = (index: number, text: string) => {
-    const copy = [...editBlocks];
-    if (copy[index].type === "text") {
-      (copy[index] as any).text = text;
-      setEditBlocks(copy);
-    }
+    setEditBlocks((blocks) => blocks.map((b, i) => (i === index && b.type === "text" ? { ...b, text } : b)));
   };
 
   // Save post changes
@@ -385,8 +377,8 @@ export default function AdminBlogPage() {
       notify("Post saved successfully.", "success");
       setEditingPost(null);
       await Promise.all([fetchPosts(page), fetchTags()]);
-    } catch (err: any) {
-      notify(err.message || "Failed to save post");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to save post");
     } finally {
       setSavingPost(false);
     }
@@ -401,8 +393,8 @@ export default function AdminBlogPage() {
       await api.post("/api/v1/admin/tags/", { name: newTagName.trim().toLowerCase() });
       setNewTagName("");
       await fetchTags();
-    } catch (err: any) {
-      notify(err.message || "Failed to add tag");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to add tag");
     } finally {
       setCreatingTag(false);
     }
@@ -413,8 +405,8 @@ export default function AdminBlogPage() {
     try {
       await api.delete(`/api/v1/admin/tags/${tagId}/`);
       await fetchTags();
-    } catch (err: any) {
-      notify(err.message || "Failed to delete tag");
+    } catch (err) {
+      notify(errorMessage(err) || "Failed to delete tag");
     }
   };
 
@@ -544,6 +536,29 @@ export default function AdminBlogPage() {
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-[var(--border-color)] text-xs text-[var(--text-muted)]">
+            <button
+              type="button"
+              onClick={() => fetchPosts(page - 1)}
+              disabled={page <= 1 || loading}
+              className="px-3 py-1.5 rounded-lg border border-[var(--border-color)] text-[var(--text-main)] disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span>
+              Page {page} of {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => fetchPosts(page + 1)}
+              disabled={page >= totalPages || loading}
+              className="px-3 py-1.5 rounded-lg border border-[var(--border-color)] text-[var(--text-main)] disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Modal 1: Create New Post */}

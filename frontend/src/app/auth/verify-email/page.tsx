@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, Mail, Lock, KeyRound, AlertCircle, Check, ArrowRight, RotateCw, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import {
   clearPendingVerification,
   removeLegacyStoredPassword,
@@ -102,8 +102,8 @@ function VerifyEmailForm() {
       } else {
         router.push(redirect);
       }
-    } catch (err: any) {
-      const msg = err.message || "An error occurred during verification.";
+    } catch (err) {
+      const msg = errorMessage(err) || "An error occurred during verification.";
       setError(msg);
 
       if (msg.toLowerCase().includes("already verified")) {
@@ -132,8 +132,8 @@ function VerifyEmailForm() {
       setResendSuccess(true);
       setCooldown(60); // 60s cooldown according to backend settings
       setTimeout(() => setResendSuccess(false), 5000);
-    } catch (err: any) {
-      setError(err.message || "Failed to resend verification code.");
+    } catch (err) {
+      setError(errorMessage(err) || "Failed to resend verification code.");
     } finally {
       setResending(false);
     }
@@ -189,6 +189,7 @@ function VerifyEmailForm() {
           <div className="relative">
             <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Email address"
               type="email"
               required
               value={email}
@@ -217,6 +218,7 @@ function VerifyEmailForm() {
           <div className="relative">
             <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Password"
               type={showPassword ? "text" : "password"}
               required
               value={password}
@@ -253,6 +255,7 @@ function VerifyEmailForm() {
           <div className="relative">
             <KeyRound className="w-4 h-4 absolute left-3.5 top-3.5 text-[var(--text-muted)]" />
             <input
+              aria-label="Verification code"
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"

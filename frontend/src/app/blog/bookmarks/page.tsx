@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bookmark, Calendar, ChevronRight, Trash2, ArrowLeft, BookOpen, LogIn } from "lucide-react";
+import { Bookmark, Calendar, ChevronRight, Trash2, BookOpen, LogIn } from "lucide-react";
 import BlogSubNav from "@/components/BlogSubNav";
 import { Page, PostListItem } from "@/types/api";
 import { api } from "@/lib/api";
@@ -28,12 +28,12 @@ export default function BookmarksPage() {
     }
   };
 
+  // Signed out, the page shows the sign-in prompt before it looks at `loading`, so only signed-in readers load.
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchBookmarks();
-    } else {
-      setLoading(false);
-    }
+    if (!isAuthenticated) return;
+    // Loads from the API; state is set by the loader when it answers.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchBookmarks();
   }, [isAuthenticated]);
 
   const handleRemoveBookmark = async (slug: string, e: React.MouseEvent) => {
